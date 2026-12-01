@@ -129,6 +129,22 @@ export default function DashboardPage() {
               </EmptyState>
             )}
           </Card>
+          {d && d.myTasksLater.length > 0 && (
+            <Card>
+              <CardHead title="Дальше по срокам" count={d.myTasksLater.length} />
+              <div className={s.list}>
+                {d.myTasksLater.map((t) => (
+                  <TaskRow
+                    key={t.id}
+                    task={t}
+                    onOpen={() => setOpenTask(t.id)}
+                    onToggle={() => quickClose(t.id)}
+                    checkLabel={`Закрыть задачу: ${t.title}`}
+                  />
+                ))}
+              </div>
+            </Card>
+          )}
           {workspace && (
             <Card>
               <CardHead title="Готово к выдаче" count={d?.readyOrders.length} />
