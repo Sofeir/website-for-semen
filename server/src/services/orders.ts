@@ -362,6 +362,28 @@ export async function assertOverdueConfirmed(db: Db, actor: Actor, orderId: numb
   if (t) throw new HttpError(403, OVERDUE_CLOSE_MESSAGE, { need: 'overdue' });
 }
 
+/** Срок, сумма, закупка и разговор с клиентом из окна передачи в ремонт. Не переданное поле остаётся как было. */
+async function saveAgreedFromAdvance(db: Db, orderId: number, input: AdvanceOrderInput) {
+  const has = (v: unknown) => v !== undefined;
+  if (!has(input.agreedTerm) && !has(input.agreedSum) && !has(input.agreedPurchase) && !has(input.agreedNote)) return;
+  await db.query(
+    `UPDATE orders SET
+        agreed_term = CASE WHEN $2::boolean THEN $3 ELSE agreed_term END,
+        agreed_sum = CASE WHEN $4::boolean THEN $5::numeric ELSE agreed_sum END,
+        agreed_purchase = CASE WHEN $6::boolean THEN $7::numeric ELSE agreed_purchase END,
+        agreed_note = CASE WHEN $8::boolean THEN $9 ELSE agreed_note END,
+        updated_at = now()
+      WHERE id = $1`,
+    [
+      orderId,
+      has(input.agreedTerm), input.agreedTerm ?? null,
+      has(input.agreedSum), input.agreedSum ?? null,
+      has(input.agreedPurchase), input.agreedPurchase ?? null,
+      has(input.agreedNote), input.agreedNote ?? null,
+    ],
+  );
+}
+
 export async function advanceOrder(
   db: Db,
   actor: Actor,
@@ -392,6 +414,8 @@ export async function advanceOrder(
   if (!canAdvanceOrder(actor, order)) throw forbidden('Перевести заявку может ответственный или руководитель');
   if (!opts.skipChecks) {
     await assertOverdueConfirmed(db, actor, orderId, order.stage_id);
+    // Согласованное вносят прямо в окне передачи в ремонт: записываем до проверки, второй раз вписывать не нужно
+    if (current?.code === 'approval' && !input.declined) await saveAgreedFromAdvance(db, orderId, input);
     await assertStageReady(db, orderId, current?.code, Boolean(input.declined));
   }
 
@@ -443,7 +467,7 @@ export async function advanceOrder(
       next.id,
       responsible.id,
       due,
-      input.estimatedCost ?? null,
+      input.estimatedCost ?? input.agreedSum ?? null,
       next.isFinal,
       Boolean(input.declined),
       next.code === 'ready' && !input.declined,

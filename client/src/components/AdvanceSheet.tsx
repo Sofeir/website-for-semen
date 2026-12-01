@@ -1,15 +1,15 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, ArrowRightLeft, Ban, Check, RotateCcw } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import type { Stage } from '@sd/shared';
+import type { AdvanceOrderInput, Stage } from '@sd/shared';
 import { useMe } from '@/app/auth';
 import { ApiError } from '@/api/http';
-import { useAdvanceOrder, useDictionaries, useRequestOrderClose, useReassignOrder, useReopenOrder, useSettings, useStepBackOrder, useUsers } from '@/api/queries';
-import { defaultDueDate } from '@/lib/dates';
+import { useAdvanceOrder, useDictionaries, useOrder, useRequestOrderClose, useReassignOrder, useReopenOrder, useSettings, useStepBackOrder, useUsers } from '@/api/queries';
+import { defaultDueDate, fmtDate } from '@/lib/dates';
 import { dueDaysFor, preferRolesFor } from '@/lib/stages';
 import { Button } from '@/ui/Button';
 import { ErrorBox, StagePill } from '@/ui/Display';
-import { Checkbox, Field, Input, Segmented, Textarea } from '@/ui/Form';
+import { Checkbox, Field, formStyles, Input, Segmented, Textarea } from '@/ui/Form';
 import { Sheet } from '@/ui/Sheet';
 import { useToast } from '@/ui/Toast';
 import { DueInput, RecentRecipients, rememberRecipient, UserSelect } from './Pickers';
@@ -56,10 +56,17 @@ export function AdvanceSheet({
   const [due, setDue] = useState('');
   const [comment, setComment] = useState('');
   const [cost, setCost] = useState('');
+  // Что согласовали с клиентом: вносится здесь же, отдельно на странице заявки вписывать не нужно
+  const [agreedSum, setAgreedSum] = useState('');
+  const [agreedPurchase, setAgreedPurchase] = useState('');
+  const [agreedNote, setAgreedNote] = useState('');
   const [error, setError] = useState('');
   // Просроченный этап: переводит только директор, остальные просят его подтвердить. Сервер тоже скажет `need: overdue`.
   const [serverLocked, setServerLocked] = useState(false);
   const locked = Boolean(order?.overdue && !me.confirmsOverdue) || serverLocked;
+  // Уже записанное по заявке подставляем в поля: второй раз вводить не нужно
+  const detail = useOrder(order?.stageCode === 'approval' ? order.id : 0);
+  const saved = detail.data;
 
   useEffect(() => {
     if (!order || !next) return;
@@ -78,12 +85,20 @@ export function AdvanceSheet({
     setDue(dueDate.toISOString());
     setComment('');
     setCost('');
+    setAgreedNote('');
     setError('');
     setServerLocked(false);
     setDeclined(false);
     setAgreedStep(false);
     setReturned(false);
   }, [order, next, users.data, settings.data?.work, me.id, me.role]);
+
+  useEffect(() => {
+    if (!saved) return;
+    setAgreedSum(saved.agreedSum !== null ? String(saved.agreedSum) : saved.estimatedCost != null ? String(saved.estimatedCost) : '');
+    setAgreedPurchase(saved.agreedPurchase !== null ? String(saved.agreedPurchase) : '');
+    setAgreedNote(saved.agreedNote ?? '');
+  }, [saved?.id, saved?.agreedSum, saved?.agreedPurchase, saved?.agreedNote, saved?.estimatedCost]);
 
   // Отказ без ремонта: из согласования сразу в «Готово», этап ремонта пропускаем.
   const canDecline = next?.code === 'repair';
@@ -100,13 +115,30 @@ export function AdvanceSheet({
     const tg = wantDecline && afterNext ? afterNext : next!;
     if (!responsible) return setError('Выберите ответственного');
     if (tg.isFinal && !returned) return setError('Отметьте, что техника возвращена клиенту');
+    const money = (v: string) => (v.trim() ? Number(v.replace(/\s/g, '').replace(',', '.')) : null);
+    let agreed: Pick<AdvanceOrderInput, 'agreedTerm' | 'agreedSum' | 'agreedPurchase' | 'agreedNote'> = {};
+    if (isApproval && !wantDecline) {
+      const sum = money(agreedSum);
+      const purchase = money(agreedPurchase);
+      if (sum === null) return setError('Впишите сумму, которую согласовали с клиентом');
+      if (!Number.isFinite(sum) || sum < 0) return setError('Сумма — неотрицательное число');
+      if (purchase !== null && (!Number.isFinite(purchase) || purchase < 0)) return setError('Закупочная цена — неотрицательное число');
+      agreed = {
+        agreedSum: sum,
+        agreedNote,
+        // Срок для клиента берём из срока ремонта; если «обещанный» срок уже записан текстом, его не трогаем
+        agreedTerm: saved?.agreedTerm?.trim() ? undefined : `до ${fmtDate(due)}`,
+        agreedPurchase: purchase ?? undefined,
+      };
+    }
     try {
       await advance.mutateAsync({
         toStageId: tg.id,
         responsibleId: Number(responsible),
         dueAt: tg.isFinal ? null : due,
         comment: tg.isFinal ? null : comment || null,
-        estimatedCost: cost ? Number(cost.replace(',', '.')) : null,
+        estimatedCost: cost && !(isApproval && !wantDecline) ? Number(cost.replace(',', '.')) : null,
+        ...agreed,
         declined: wantDecline,
         deviceReturned: tg.isFinal ? returned : undefined,
       });
@@ -213,10 +245,10 @@ export function AdvanceSheet({
           </div>
           {isApproval && !agreedStep && (
             <p className="muted">
-              «Согласовано»: дальше выберете, кто делает ремонт (срок и сумма должны быть записаны). «Отказ»: заявка сразу идёт в «Готово» без ремонта.
+              «Согласовано»: дальше впишете сумму и срок и выберете, кто делает ремонт. «Отказ»: заявка сразу идёт в «Готово» без ремонта.
             </p>
           )}
-          {isApproval && agreedStep && <p className="muted">Клиент согласился. Выберите, кто делает ремонт.</p>}
+          {isApproval && agreedStep && <p className="muted">Клиент согласился. Впишите сумму и срок, выберите, кто делает ремонт: больше нигде вводить не нужно.</p>}
           {error && <ErrorBox>{error}</ErrorBox>}
           {target!.isFinal && order.hasAct === false && (
             <ErrorBox>Акта выполненных работ ещё нет. Выдать можно, но лучше сначала оформить акт.</ErrorBox>
@@ -234,7 +266,23 @@ export function AdvanceSheet({
               <DueInput value={due} onChange={setDue} />
             </Field>
           )}
-          {showCost && !declined && (
+          {isApproval && agreedStep && (
+            <>
+              <div className={formStyles.grid2}>
+                <Field label="Сумма, ₽" hint="Согласована с клиентом. Идёт в отчёт">
+                  <Input inputMode="decimal" value={agreedSum} onChange={(e) => setAgreedSum(e.target.value)} placeholder="Например, 12600" />
+                </Field>
+                <Field label="Закупочная цена, ₽" optional hint="Клиент не видит">
+                  <Input inputMode="decimal" value={agreedPurchase} onChange={(e) => setAgreedPurchase(e.target.value)} />
+                </Field>
+              </div>
+              {saved?.agreedTerm?.trim() && <p className="muted">Клиенту обещано: {saved.agreedTerm}. Срок ниже — срок задачи ремонта.</p>}
+              <Field label="Разговор с клиентом" optional hint="О чём договорились, чего ждёте">
+                <Textarea value={agreedNote} onChange={(e) => setAgreedNote(e.target.value)} rows={2} maxLength={2000} />
+              </Field>
+            </>
+          )}
+          {showCost && !declined && !isApproval && (
             <Field label="Примерная стоимость, ₽" optional>
               <Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="Например, 3500" />
             </Field>
@@ -246,7 +294,7 @@ export function AdvanceSheet({
               label="Техника возвращена клиенту (без этой отметки заявку не закрыть)"
             />
           )}
-          {!target!.isFinal && (
+          {!target!.isFinal && (!isApproval || agreedStep) && (
             <Field
               label={order?.stageCode === 'diagnostics' ? 'Результат диагностики' : 'Комментарий'}
               optional
