@@ -143,10 +143,16 @@ notificationsRouter.get(
     const mineO = noOrders ? 'AND false' : allOrders ? '' : `AND ${orderAccess('o', '$1')}`;
     const todayEnd = endOfDay();
     const readyStage = `(SELECT id FROM stages WHERE is_active AND NOT is_final ORDER BY sort DESC, id DESC LIMIT 1)`;
-    const [myTasksToday, overdue, newOrders, readyOrders, counts, cartridges] = await Promise.all([
+    const [myTasksToday, myTasksLater, overdue, newOrders, readyOrders, counts, cartridges] = await Promise.all([
       many(
         `${TASK_SELECT} WHERE ${isAssignee('t', '$1')} AND ${TASK_NOT_CARTRIDGE} AND t.status = 'open' AND t.due_at >= now() AND t.due_at <= $2
           ORDER BY t.due_at LIMIT 50`,
+        [user.id, todayEnd],
+      ),
+      // Дальше по срокам: мои открытые задачи после сегодняшнего дня (согласование, ремонт и т. д.), чтобы они не пропадали с главного экрана
+      many(
+        `${TASK_SELECT} WHERE ${isAssignee('t', '$1')} AND ${TASK_NOT_CARTRIDGE} AND t.status = 'open' AND t.due_at > $2 AND NOT ${TASK_AWAITING_ISSUE}
+          ORDER BY t.due_at LIMIT 20`,
         [user.id, todayEnd],
       ),
       many(
@@ -184,6 +190,7 @@ notificationsRouter.get(
     ]);
     const data: DashboardData = {
       myTasksToday,
+      myTasksLater,
       overdue,
       overdueScope: all ? 'all' : 'mine',
       newOrders,

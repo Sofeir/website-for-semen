@@ -501,6 +501,8 @@ export interface Dictionaries {
 
 export interface DashboardData {
   myTasksToday: TaskListItem[];
+  /** Мои открытые задачи со сроком после сегодняшнего дня */
+  myTasksLater: TaskListItem[];
   overdue: TaskListItem[];
   overdueScope: 'mine' | 'all';
   newOrders: OrderListItem[];
