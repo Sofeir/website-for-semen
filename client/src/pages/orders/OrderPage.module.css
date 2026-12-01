@@ -397,3 +397,9 @@
   font-size: var(--fs-xs);
   color: var(--text-muted);
 }
+
+/* Согласовано с клиентом на заявке после согласования: срок и сумма на виду рядом с результатом диагностики */
+.agreedCard {
+  margin-bottom: var(--s-4);
+  border-left: 4px solid var(--green-600, #1f7a55);
+}

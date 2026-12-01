@@ -49,7 +49,7 @@ export default function DashboardPage() {
 
   const stats = d
     ? [
-        { label: 'Мои задачи на сегодня', value: d.counts.today, to: '/tasks' },
+        { label: 'Мои задачи', value: d.counts.mine, to: '/tasks' },
         {
           label: d.overdueScope === 'all' ? 'Просрочено у всех' : 'Просрочено у меня',
           value: d.counts.overdue,
@@ -104,16 +104,16 @@ export default function DashboardPage() {
       <div className={s.grid}>
         <div className={s.col}>
           <Card>
-            <CardHead title="Мои задачи на сегодня" count={d?.myTasksToday.length}>
+            <CardHead title="Мои задачи" count={d?.myTasks.length}>
               <Link to="/tasks" className={s.more}>
                 Все задачи
               </Link>
             </CardHead>
             {!d ? (
               <ListSkeleton />
-            ) : d.myTasksToday.length ? (
+            ) : d.myTasks.length ? (
               <div className={s.list}>
-                {d.myTasksToday.map((t) => (
+                {d.myTasks.map((t) => (
                   <TaskRow
                     key={t.id}
                     task={t}
@@ -124,27 +124,11 @@ export default function DashboardPage() {
                 ))}
               </div>
             ) : (
-              <EmptyState icon={<CheckCircle2 />} title="На сегодня всё">
+              <EmptyState icon={<CheckCircle2 />} title="Открытых задач нет">
                 Новые задачи появятся здесь и в колокольчике.
               </EmptyState>
             )}
           </Card>
-          {d && d.myTasksLater.length > 0 && (
-            <Card>
-              <CardHead title="Дальше по срокам" count={d.myTasksLater.length} />
-              <div className={s.list}>
-                {d.myTasksLater.map((t) => (
-                  <TaskRow
-                    key={t.id}
-                    task={t}
-                    onOpen={() => setOpenTask(t.id)}
-                    onToggle={() => quickClose(t.id)}
-                    checkLabel={`Закрыть задачу: ${t.title}`}
-                  />
-                ))}
-              </div>
-            </Card>
-          )}
           {workspace && (
             <Card>
               <CardHead title="Готово к выдаче" count={d?.readyOrders.length} />

@@ -500,14 +500,13 @@ export interface Dictionaries {
 }
 
 export interface DashboardData {
-  myTasksToday: TaskListItem[];
-  /** Мои открытые задачи со сроком после сегодняшнего дня */
-  myTasksLater: TaskListItem[];
+  /** Все мои открытые не просроченные задачи по порядку сроков */
+  myTasks: TaskListItem[];
   overdue: TaskListItem[];
   overdueScope: 'mine' | 'all';
   newOrders: OrderListItem[];
   readyOrders: OrderListItem[];
-  counts: { inWork: number; ready: number; overdue: number; today: number };
+  counts: { inWork: number; ready: number; overdue: number; mine: number };
   /** Картриджи отдельно от остальной техники: новые за 2 дня, в работе, готовы к выдаче. */
   cartridges: { fresh: number; inWork: number; ready: number };
 }

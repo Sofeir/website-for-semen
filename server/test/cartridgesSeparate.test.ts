@@ -37,7 +37,7 @@ describe('картриджи отдельно от техники', () => {
     expect(all).not.toContain(cartridgeTask.id);
 
     const dash = (await isak.get('/api/dashboard')).body;
-    expect(dash.myTasksToday.map((t: any) => t.id)).not.toContain(cartridgeTask.id);
+    expect(dash.myTasks.map((t: any) => t.id)).not.toContain(cartridgeTask.id);
     // «Сегодня»: заявка на картриджи в блоке «Картриджи», а не в общих списках и счётчиках
     const dashAll = (await s.get('/api/dashboard')).body;
     expect(dashAll.cartridges.fresh).toBeGreaterThanOrEqual(1);

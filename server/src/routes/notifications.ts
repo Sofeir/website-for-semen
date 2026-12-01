@@ -6,7 +6,6 @@ import { subscribe } from '../notify/hub';
 import { isAssignee, ORDER_IS_CARTRIDGE, ORDER_NOT_CARTRIDGE, ORDER_SELECT, orderAccess, TASK_AWAITING_ISSUE, TASK_NOT_CARTRIDGE, TASK_OVERDUE, TASK_SELECT } from '../services/sql';
 import { runServicePlansSoon } from '../services/servicePlans';
 import { notifyOverdueSoon } from '../services/overdue';
-import { endOfDay } from '../services/workTime';
 
 export const notificationsRouter = Router();
 
@@ -141,19 +140,13 @@ notificationsRouter.get(
     // заявки: руководитель видит все, остальные — свои ($1 — id сотрудника)
     const noOrders = !can(user.role, 'workspace.view');
     const mineO = noOrders ? 'AND false' : allOrders ? '' : `AND ${orderAccess('o', '$1')}`;
-    const todayEnd = endOfDay();
     const readyStage = `(SELECT id FROM stages WHERE is_active AND NOT is_final ORDER BY sort DESC, id DESC LIMIT 1)`;
-    const [myTasksToday, myTasksLater, overdue, newOrders, readyOrders, counts, cartridges] = await Promise.all([
+    const [myTasks, overdue, newOrders, readyOrders, counts, cartridges] = await Promise.all([
+      // Все мои открытые задачи по порядку сроков: сегодня, завтра и позже. Просроченные показаны отдельным блоком «Просрочено».
       many(
-        `${TASK_SELECT} WHERE ${isAssignee('t', '$1')} AND ${TASK_NOT_CARTRIDGE} AND t.status = 'open' AND t.due_at >= now() AND t.due_at <= $2
-          ORDER BY t.due_at LIMIT 50`,
-        [user.id, todayEnd],
-      ),
-      // Дальше по срокам: мои открытые задачи после сегодняшнего дня (согласование, ремонт и т. д.), чтобы они не пропадали с главного экрана
-      many(
-        `${TASK_SELECT} WHERE ${isAssignee('t', '$1')} AND ${TASK_NOT_CARTRIDGE} AND t.status = 'open' AND t.due_at > $2 AND NOT ${TASK_AWAITING_ISSUE}
-          ORDER BY t.due_at LIMIT 20`,
-        [user.id, todayEnd],
+        `${TASK_SELECT} WHERE ${isAssignee('t', '$1')} AND ${TASK_NOT_CARTRIDGE} AND t.status = 'open' AND t.due_at >= now()
+          ORDER BY t.due_at LIMIT 100`,
+        [user.id],
       ),
       many(
         `${TASK_SELECT} WHERE ${TASK_OVERDUE} AND ${TASK_NOT_CARTRIDGE} ${all ? '' : `AND ${isAssignee('t', '$1')}`}
@@ -174,8 +167,8 @@ notificationsRouter.get(
            (SELECT count(*) FROM orders o JOIN stages s ON s.id = o.stage_id WHERE NOT s.is_final AND ${ORDER_NOT_CARTRIDGE} ${mineO}) AS "inWork",
            (SELECT count(*) FROM orders o WHERE o.stage_id = (SELECT id FROM stages WHERE is_active AND NOT is_final ORDER BY sort DESC, id DESC LIMIT 1) AND ${ORDER_NOT_CARTRIDGE} ${mineO}) AS ready,
            (SELECT count(*) FROM tasks t WHERE ${TASK_OVERDUE} AND ${TASK_NOT_CARTRIDGE} ${all ? '' : `AND ${isAssignee('t', '$1')}`}) AS overdue,
-           (SELECT count(*) FROM tasks t WHERE t.status = 'open' AND ${TASK_NOT_CARTRIDGE} AND ${isAssignee('t', '$1')} AND t.due_at <= $2) AS today`,
-        [user.id, todayEnd],
+           (SELECT count(*) FROM tasks t WHERE t.status = 'open' AND ${TASK_NOT_CARTRIDGE} AND ${isAssignee('t', '$1')}) AS mine`,
+        [user.id],
       ),
       // Картриджи отдельным блоком: новые за 2 дня, в работе, готовы к выдаче
       one(
@@ -189,8 +182,7 @@ notificationsRouter.get(
       ),
     ]);
     const data: DashboardData = {
-      myTasksToday,
-      myTasksLater,
+      myTasks,
       overdue,
       overdueScope: all ? 'all' : 'mine',
       newOrders,
