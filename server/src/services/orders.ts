@@ -350,7 +350,7 @@ async function assertStageReady(db: Db, orderId: number, code: string | undefine
  * Просроченный этап обычный сотрудник сам не закрывает и заявку с него не переводит: нужно подтверждение директора
  * (задача → «Запросить подтверждение»). Директор, который подтверждает просрочку, двигает заявку без запроса.
  */
-export async function assertOverdueConfirmed(db: Db, actor: Actor, orderId: number, stageId: number) {
+export async function assertOverdueConfirmed(db: Db, actor: Actor, orderId: number, stageId: number, message = OVERDUE_CLOSE_MESSAGE) {
   if (await canConfirmOverdue(db, actor.id)) return;
   const t = await one(
     `SELECT 1 FROM tasks t
@@ -359,7 +359,7 @@ export async function assertOverdueConfirmed(db: Db, actor: Actor, orderId: numb
     [orderId, stageId],
     db,
   );
-  if (t) throw new HttpError(403, OVERDUE_CLOSE_MESSAGE, { need: 'overdue' });
+  if (t) throw new HttpError(403, message, { need: 'overdue' });
 }
 
 /** Срок, сумма, закупка и разговор с клиентом из окна передачи в ремонт. Не переданное поле остаётся как было. */
@@ -839,6 +839,8 @@ export async function stepBackOrder(db: Db, actor: Actor, orderId: number, input
   if (current?.isFinal) throw new HttpError(409, 'Заявка уже выдана: её можно открыть заново');
   const prev = prevStageFor(stages, order.stage_id, await deviceTypeName(db, order.device_id));
   if (!prev) throw new HttpError(409, 'Дальше назад идти некуда: это первый рабочий этап');
+  // Возврат закрывает задачу этапа и обнуляет срок: у просроченного этапа это тот же обход подтверждения, что и перевод вперёд
+  await assertOverdueConfirmed(db, actor, orderId, order.stage_id, 'Этап просрочен: вернуть заявку назад может только директор. Попросите его');
   const responsible = await assertActiveUser(db, input.responsibleId);
   const ws = await getWorkSettings(db);
   const due = await normalizeDue(db, input.dueAt ?? defaultDue(ws).toISOString());
