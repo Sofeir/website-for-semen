@@ -21,6 +21,15 @@ const optionalText = (max = 2000) =>
     .optional()
     .nullable()
     .transform((v) => (v ? v : null));
+/** Поле, которое не передали, остаётся `undefined` (значит «не менять»); пустая строка превращается в null. */
+const patchText = (max = 2000) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .nullable()
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v ? v : null));
 const optionalEmail = z
   .union([z.literal(''), z.string().trim().email('Проверьте почту').max(200)])
   .optional()
@@ -312,6 +321,11 @@ export const advanceOrderSchema = z.object({
   declined: z.boolean().optional(),
   /** Обязательна при выдаче: техника физически возвращена клиенту. */
   deviceReturned: z.boolean().optional(),
+  /** Согласование → «Ремонт»: то, что согласовали с клиентом, вносится сразу при передаче, отдельно вписывать не нужно. */
+  agreedTerm: patchText(200),
+  agreedNote: patchText(2000),
+  agreedSum: agreedSchema.shape.agreedSum,
+  agreedPurchase: agreedSchema.shape.agreedPurchase,
 });
 export type AdvanceOrderInput = z.infer<typeof advanceOrderSchema>;
 
