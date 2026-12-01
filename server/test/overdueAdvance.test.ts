@@ -81,4 +81,21 @@ describe('просроченный этап заявки: переход тол�
     expect(denied.status).toBe(403);
     expect(await stageOf(id)).toBe(stage.repair);
   });
+
+  it('возврат на этап назад тоже не обход: у просроченного этапа мастер вернуть заявку сам не может, директор может', async () => {
+    const { stage, users } = await dict();
+    const semen = await loginAs('semen');
+    const id = await intakeLaptop(semen, users.kataev, '+7 900 000-00-75');
+    await satisfyStageChecks(id);
+    expect((await semen.post(`/api/orders/${id}/advance`, { toStageId: stage.approval, responsibleId: users.kataev, dueAt: inDays(1) })).status).toBe(200);
+    await makeOverdue(id);
+    const kataev = await loginAs('kataev');
+    const denied = await kataev.post(`/api/orders/${id}/stepback`, { responsibleId: users.kataev, dueAt: inDays(1), comment: 'Вернуть на диагностику' });
+    expect(denied.status).toBe(403);
+    expect(denied.body.need).toBe('overdue');
+    expect(await stageOf(id)).toBe(stage.approval);
+    const ok = await semen.post(`/api/orders/${id}/stepback`, { responsibleId: users.kataev, dueAt: inDays(1), comment: 'Вернуть на диагностику' });
+    expect(ok.status).toBe(200);
+    expect(await stageOf(id)).not.toBe(stage.approval);
+  });
 });
