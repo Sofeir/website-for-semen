@@ -356,6 +356,15 @@ export function useAdvanceOrder(orderId: number) {
   });
 }
 
+/** Просроченный этап: сотрудник просит директора подтвердить закрытие (запрос уходит по задаче текущего этапа). */
+export function useRequestOrderClose(orderId: number) {
+  const inv = useInvalidate();
+  return useMutation({
+    mutationFn: (comment: string) => api.post(`/orders/${orderId}/close-request`, { comment }),
+    onSuccess: () => inv('orders', 'order', 'tasks', 'task', 'dashboard'),
+  });
+}
+
 export interface BulkIssueResult {
   done: number[];
   failed: { id: number; message: string }[];

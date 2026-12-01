@@ -28,6 +28,7 @@ import {
 } from '../services/orders';
 import { CARTRIDGE_DEVICE_TYPE, DEVICE_SELECT, DEVICE_TITLE, likeEscape, ORDER_SELECT, orderAccess, TASK_SELECT, WORK_SELECT } from '../services/sql';
 import { assertOrderVisible } from '../services/access';
+import { requestTaskClose } from '../services/tasks';
 
 export const ordersRouter = Router();
 
@@ -300,6 +301,28 @@ ordersRouter.post(
     const stage = await tx((db) => advanceOrder(db, req.user!, id, input, outbox));
     await outbox.flush();
     res.json({ ok: true, stage });
+  }),
+);
+
+/** Просроченный этап: обычный сотрудник просит директора подтвердить закрытие (уходит запросом по задаче текущего этапа). */
+ordersRouter.post(
+  '/orders/:id/close-request',
+  h(async (req, res) => {
+    const id = intParam(req.params.id);
+    const comment = typeof req.body?.comment === 'string' ? req.body.comment.trim().slice(0, 2000) : '';
+    const outbox = new Outbox();
+    await tx(async (db) => {
+      const t = await one<{ id: number }>(
+        `SELECT t.id FROM tasks t JOIN orders o ON o.id = t.order_id
+          WHERE o.id = $1 AND t.stage_id = o.stage_id AND t.status = 'open' ORDER BY t.id DESC LIMIT 1`,
+        [id],
+        db,
+      );
+      if (!t) throw new HttpError(404, 'У этапа заявки нет открытой задачи');
+      await requestTaskClose(db, req.user!, t.id, comment, outbox);
+    });
+    await outbox.flush();
+    res.json({ ok: true });
   }),
 );
 
