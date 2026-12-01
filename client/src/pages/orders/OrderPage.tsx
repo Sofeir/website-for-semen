@@ -100,6 +100,9 @@ export default function OrderPage() {
   const moneySum = worksSum ?? o.agreedSum;
   const moneyPurchase = worksPurchase ?? o.agreedPurchase;
   const money = moneySum !== null || moneyPurchase !== null ? { sum: moneySum, purchase: moneyPurchase, fromWorks: worksSum !== null } : null;
+  // После согласования договорённость видна сразу под результатом диагностики, а не внизу страницы
+  const hasAgreed = !!(o.agreedTerm || o.agreedSum !== null || o.agreedPurchase !== null || o.agreedNote);
+  const agreedOnTop = hasAgreed && o.stageCode !== 'approval';
   // Результат диагностики: то, что написал мастер, передавая заявку дальше с этапа «Диагностика». Хранится в записи следующего этапа.
   const diagIndex = o.history.reduce((acc, h, i) => (h.kind === 'stage' && h.stageCode === 'diagnostics' ? i : acc), -1);
   const diagResult =
@@ -218,6 +221,26 @@ export default function OrderPage() {
             {diagResult.fromUserName ? `${diagResult.fromUserName}, ` : ''}
             {fmtWhen(diagResult.startedAt)}
           </p>
+        </Card>
+      )}
+
+      {agreedOnTop && (
+        <Card id="focus-agreed" className={s.agreedCard}>
+          <CardHead title="Согласовано с клиентом">
+            {canEditAgreed && (
+              <Button variant="ghost" size="sm" icon={<Pencil size={16} aria-hidden />} onClick={() => setAgreedOpen(true)}>
+                Изменить
+              </Button>
+            )}
+          </CardHead>
+          <DescList
+            items={[
+              ['Срок', o.agreedTerm],
+              ['Сумма', o.agreedSum !== null && formatMoney(o.agreedSum)],
+              ['Закупка', o.agreedPurchase !== null && formatMoney(o.agreedPurchase)],
+              ['Разговор с клиентом', o.agreedNote && <span style={{ whiteSpace: 'pre-wrap' }}>{o.agreedNote}</span>],
+            ]}
+          />
         </Card>
       )}
 
@@ -340,6 +363,7 @@ export default function OrderPage() {
             />
           </Card>
 
+          {!agreedOnTop && (
           <Card id="focus-agreed" className={cx(flash === 'agreed' && s.flash)}>
             <CardHead title="Согласовано с клиентом">
               {canEditAgreed && (
@@ -362,6 +386,7 @@ export default function OrderPage() {
               <p className="muted">Пока пусто. Запишите, что сказали клиенту (сумма, варианты), о чём договорились и чего ждёте.</p>
             )}
           </Card>
+          )}
 
           <Card id="focus-works" className={cx(flash === 'works' && s.flash)}>
             <CardHead title="Работы по заявке" count={o.works.length}>
