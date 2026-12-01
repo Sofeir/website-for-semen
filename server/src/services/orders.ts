@@ -24,6 +24,7 @@ import {
   createTask,
   moveTask,
   normalizeDue,
+  OVERDUE_CLOSE_MESSAGE,
   notifyParticipants,
   replaceOpenHandover,
   retractTransferNotices,
@@ -345,6 +346,22 @@ async function assertStageReady(db: Db, orderId: number, code: string | undefine
   }
 }
 
+/**
+ * Просроченный этап обычный сотрудник сам не закрывает и заявку с него не переводит: нужно подтверждение директора
+ * (задача → «Запросить подтверждение»). Директор, который подтверждает просрочку, двигает заявку без запроса.
+ */
+export async function assertOverdueConfirmed(db: Db, actor: Actor, orderId: number, stageId: number) {
+  if (await canConfirmOverdue(db, actor.id)) return;
+  const t = await one(
+    `SELECT 1 FROM tasks t
+      WHERE t.order_id = $1 AND t.stage_id = $2 AND t.status = 'open'
+        AND ((t.due_at < now() OR t.was_overdue) AND NOT ${TASK_AWAITING_ISSUE}) LIMIT 1`,
+    [orderId, stageId],
+    db,
+  );
+  if (t) throw new HttpError(403, OVERDUE_CLOSE_MESSAGE, { need: 'overdue' });
+}
+
 export async function advanceOrder(
   db: Db,
   actor: Actor,
@@ -373,7 +390,10 @@ export async function advanceOrder(
     throw new HttpError(409, `Этапы идут строго по порядку: следующий — «${next.name}».`, { nextStageId: next.id });
   }
   if (!canAdvanceOrder(actor, order)) throw forbidden('Перевести заявку может ответственный или руководитель');
-  if (!opts.skipChecks) await assertStageReady(db, orderId, current?.code, Boolean(input.declined));
+  if (!opts.skipChecks) {
+    await assertOverdueConfirmed(db, actor, orderId, order.stage_id);
+    await assertStageReady(db, orderId, current?.code, Boolean(input.declined));
+  }
 
   const responsible = await assertActiveUser(db, input.responsibleId);
   const ws = await getWorkSettings(db);

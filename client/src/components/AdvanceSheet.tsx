@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import type { Stage } from '@sd/shared';
 import { useMe } from '@/app/auth';
 import { ApiError } from '@/api/http';
-import { useAdvanceOrder, useDictionaries, useReassignOrder, useReopenOrder, useSettings, useStepBackOrder, useUsers } from '@/api/queries';
+import { useAdvanceOrder, useDictionaries, useRequestOrderClose, useReassignOrder, useReopenOrder, useSettings, useStepBackOrder, useUsers } from '@/api/queries';
 import { defaultDueDate } from '@/lib/dates';
 import { dueDaysFor, preferRolesFor } from '@/lib/stages';
 import { Button } from '@/ui/Button';
@@ -24,6 +24,8 @@ export interface AdvanceTarget {
   responsibleId: number | null;
   acceptedById?: number | null;
   hasAct?: boolean;
+  /** Этап просрочен: обычный сотрудник такую заявку сам не переводит, а просит директора подтвердить */
+  overdue?: boolean;
 }
 
 /** Перевод заявки на следующий этап: ответственный, срок, комментарий. */
@@ -44,6 +46,7 @@ export function AdvanceSheet({
   const settings = useSettings();
   const toast = useToast();
   const advance = useAdvanceOrder(order?.id ?? 0);
+  const requestClose = useRequestOrderClose(order?.id ?? 0);
   const dict = useDictionaries();
   const [declined, setDeclined] = useState(false);
   // Согласование: после «Согласовано» выбирают, кто делает ремонт
@@ -54,6 +57,9 @@ export function AdvanceSheet({
   const [comment, setComment] = useState('');
   const [cost, setCost] = useState('');
   const [error, setError] = useState('');
+  // Просроченный этап: переводит только директор, остальные просят его подтвердить. Сервер тоже скажет `need: overdue`.
+  const [serverLocked, setServerLocked] = useState(false);
+  const locked = Boolean(order?.overdue && !me.confirmsOverdue) || serverLocked;
 
   useEffect(() => {
     if (!order || !next) return;
@@ -73,6 +79,7 @@ export function AdvanceSheet({
     setComment('');
     setCost('');
     setError('');
+    setServerLocked(false);
     setDeclined(false);
     setAgreedStep(false);
     setReturned(false);
@@ -115,7 +122,24 @@ export function AdvanceSheet({
         navigate(`/orders/${order!.id}?focus=${err.data.need}`);
         return;
       }
+      if (err.data?.need === 'overdue') {
+        setServerLocked(true);
+        setError('');
+        return;
+      }
       setError(err.message);
+    }
+  };
+
+  const sendRequest = async () => {
+    setError('');
+    try {
+      await requestClose.mutateAsync(comment.trim());
+      toast.success('Запрос отправлен директору', `Заявка №${order!.number}: после его подтверждения она пойдёт дальше`);
+      onDone?.();
+      onClose();
+    } catch (e) {
+      setError((e as ApiError).message);
     }
   };
 
@@ -125,7 +149,7 @@ export function AdvanceSheet({
     <Sheet
       open={Boolean(order && next)}
       onClose={onClose}
-      title={isApproval ? 'Решение клиента' : target?.isFinal ? 'Выдача техники' : `Перевести на «${target?.name ?? ''}»`}
+      title={locked ? 'Этап просрочен' : isApproval ? 'Решение клиента' : target?.isFinal ? 'Выдача техники' : `Перевести на «${target?.name ?? ''}»`}
       subtitle={order && `№${order.number}, ${order.deviceTitle}`}
       width={520}
       footer={
@@ -133,7 +157,11 @@ export function AdvanceSheet({
           <Button variant="secondary" onClick={onClose}>
             Отмена
           </Button>
-          {isApproval && agreedStep ? (
+          {locked ? (
+            <Button onClick={sendRequest} loading={requestClose.isPending} icon={<ArrowRight size={18} aria-hidden />}>
+              Запросить подтверждение
+            </Button>
+          ) : isApproval && agreedStep ? (
             <>
               <Button variant="secondary" onClick={() => setAgreedStep(false)}>
                 Назад
@@ -164,7 +192,19 @@ export function AdvanceSheet({
         </>
       }
     >
-      {order && next && (
+      {order && next && locked && (
+        <div className="stack">
+          <p>
+            Этап просрочен: перевести заявку может только директор. Нажмите «Запросить подтверждение», он получит уведомление и решит. После его
+            подтверждения заявка пойдёт дальше.
+          </p>
+          {error && <ErrorBox>{error}</ErrorBox>}
+          <Field label="Что сделано" optional hint="Увидит директор в запросе">
+            <Textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={2000} />
+          </Field>
+        </div>
+      )}
+      {order && next && !locked && (
         <div className="stack">
           <div className="row wrap" aria-label="Переход этапа">
             <StagePill name={order.stageName} color={order.stageColor} />
