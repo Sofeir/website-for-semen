@@ -294,7 +294,7 @@ export function AdvanceSheet({
               label="Техника возвращена клиенту (без этой отметки заявку не закрыть)"
             />
           )}
-          {!target!.isFinal && (
+          {!target!.isFinal && (!isApproval || agreedStep) && (
             <Field
               label={order?.stageCode === 'diagnostics' ? 'Результат диагностики' : 'Комментарий'}
               optional
