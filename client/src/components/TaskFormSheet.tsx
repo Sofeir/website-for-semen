@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { inspectionKindOf, taskSchema, type Attachment, type TaskDetail, type TaskInput } from '@sd/shared';
 import { useAuth, useMe } from '@/app/auth';
 import { api, ApiError } from '@/api/http';
-import { useClientDevices, useInvalidate, useSettings, useTaskKinds } from '@/api/queries';
+import { useClient, useClientDevices, useInvalidate, useSettings, useTaskKinds } from '@/api/queries';
 import { defaultDueDate, fmtWhen, startForDue } from '@/lib/dates';
 import { Button } from '@/ui/Button';
 import { ErrorBox } from '@/ui/Display';
@@ -14,6 +14,7 @@ import { useToast } from '@/ui/Toast';
 import { DueInput, UserMultiSelect } from './Pickers';
 import { ChecklistEditor } from './ChecklistEditor';
 import { AttachHint, AttachmentList, UploadButton } from './Attachments';
+import { ClientPickSheet } from './ClientPickSheet';
 
 interface Props {
   open: boolean;
@@ -35,6 +36,9 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
   const [mode, setMode] = useState<'onsite' | 'remote'>(visitMode ?? 'onsite');
   const [checklist, setChecklist] = useState<string[]>([]);
   const [files, setFiles] = useState<Attachment[]>([]);
+  const [picking, setPicking] = useState(false);
+  const [pickedName, setPickedName] = useState<string | null>(null);
+  const presetClient = useClient(open && !task ? (clientId ?? 0) : 0);
   const clientDevices = useClientDevices(open && visit && !task ? (clientId ?? null) : null);
   const visitPlaces = useMemo(() => {
     const m = new Map<string, { pc: number; printer: number }>();
@@ -60,6 +64,7 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
     if (!open) return;
     setChecklist([]);
     setFiles([]);
+    setPickedName(null);
     setMode(visitMode ?? 'onsite');
     form.reset(
       task
@@ -125,6 +130,10 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
   const extending = Boolean(task && !me.confirmsOverdue && watchedDue && new Date(watchedDue).getTime() > new Date(task.dueAt).getTime() + 60_000);
   // Ответственных у действующей задачи меняет постановщик или руководитель; исполнитель передаёт задачу
   const lockedAssignees = Boolean(task && task.creatorId !== me.id && !can('tasks.manageAll'));
+  // Организация нужна задаче без заявки: у заявки она своя
+  const watchedClient = form.watch('clientId');
+  const clientName = pickedName ?? (task && watchedClient === task.clientId ? task.clientName : null) ?? (watchedClient === clientId ? presetClient.data?.name : null) ?? null;
+  const hasOrder = Boolean(task ? task.orderId : orderId);
   const workStart = settings.data?.work.workStart ?? '10:00';
   const workEnd = settings.data?.work.workEnd ?? '19:00';
 
@@ -171,6 +180,28 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
         <Field label="Что сделать" error={errors.title?.message}>
           <Input {...form.register('title')} data-autofocus autoComplete="off" enterKeyHint="next" />
         </Field>
+        {!hasOrder && (
+          <Field label="Организация" optional hint="Задача появится в карточке организации и в поиске по организации">
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <span>{watchedClient ? (clientName ?? 'Выбрана') : 'Не выбрана'}</span>
+              <Button variant="secondary" size="sm" onClick={() => setPicking(true)}>
+                {watchedClient ? 'Сменить' : 'Выбрать'}
+              </Button>
+              {watchedClient ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    form.setValue('clientId', null, { shouldDirty: true });
+                    setPickedName(null);
+                  }}
+                >
+                  Убрать
+                </Button>
+              ) : null}
+            </div>
+          </Field>
+        )}
         <Field label="Вид задачи" optional hint="Если не выбрать, подберётся сам: техника, выезд или общая">
           <Select {...form.register('kindId')}>
             <option value="">Подобрать сам</option>
@@ -294,6 +325,16 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
           </Field>
         )}
       </form>
+      <ClientPickSheet
+        open={picking}
+        onClose={() => setPicking(false)}
+        title="Какая организация"
+        onPick={(c) => {
+          form.setValue('clientId', c.id, { shouldDirty: true });
+          setPickedName(c.name);
+          setPicking(false);
+        }}
+      />
     </Sheet>
   );
 }

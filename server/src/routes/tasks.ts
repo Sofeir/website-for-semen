@@ -81,6 +81,7 @@ tasksRouter.get(
       add((p) => `t.due_at >= ${p}`, new Date(String(req.query.from)));
       add((p) => `t.due_at < ${p}`, new Date(String(req.query.to)));
     }
+    if (req.query.client) add((p) => `coalesce(t.client_id, o.client_id) = ${p}`, Number(req.query.client));
     if (req.query.order) add((p) => `t.order_id = ${p}`, Number(req.query.order));
     // Задачи по картриджам в общие списки не попадают (их видно в самих заявках); просьбы директору о подтверждении и список одной заявки не трогаем
     else if (scope !== 'confirm') where.push(TASK_NOT_CARTRIDGE);
@@ -238,9 +239,9 @@ tasksRouter.put(
     await tx(async (db) => {
       await db.query(
         `UPDATE tasks SET title = $2, description = $3, start_at = $4, due_at = $5,
-                kind_id = COALESCE($6, kind_id), was_overdue = CASE WHEN $7 THEN false ELSE was_overdue OR due_at < now() END,
+                kind_id = COALESCE($6, kind_id), client_id = CASE WHEN $8 AND order_id IS NULL THEN $9 ELSE client_id END, was_overdue = CASE WHEN $7 THEN false ELSE was_overdue OR due_at < now() END,
                 ${dueChanged ? `${remindReset()}, ${CLEAR_CONFIRM},` : ''} updated_at = now() WHERE id = $1`,
-        [id, input.title, input.description, input.startAt, dueChanged ? due : t.due_at, owner ? (input.kindId ?? null) : null, confirms && dueChanged],
+        [id, input.title, input.description, input.startAt, dueChanged ? due : t.due_at, owner ? (input.kindId ?? null) : null, confirms && dueChanged, 'clientId' in (req.body ?? {}), input.clientId ?? null],
       );
       if (dueChanged && due.getTime() > Date.now()) await settleOverdueNotices(db, [id]);
       if (dueChanged && t.stage_id && t.order_id && t.status === 'open') {

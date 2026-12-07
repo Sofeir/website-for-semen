@@ -13,6 +13,7 @@ import { RecentRecipients, rememberRecipient, UserSelect } from '@/components/Pi
 import { TaskRow } from '@/components/TaskRow';
 import { TaskSheet } from '@/components/TaskSheet';
 import { TaskFormSheet } from '@/components/TaskFormSheet';
+import { ClientPickSheet, type PickedClient } from '@/components/ClientPickSheet';
 import { Button } from '@/ui/Button';
 import { Card, EmptyState, ErrorBox, PageHeader, Spinner, Tabs } from '@/ui/Display';
 import { Checkbox, ChipGroup, Field, Input, Segmented, Textarea } from '@/ui/Form';
@@ -54,6 +55,8 @@ export default function TasksPage() {
   const [status, setStatus] = useState<'open' | 'done'>('open');
   const [q, setQ] = useState('');
   const [assignee, setAssignee] = useState('');
+  const [orgFilter, setOrgFilter] = useState<PickedClient | null>(null);
+  const [pickingOrg, setPickingOrg] = useState(false);
   const overdue = params.get('overdue') === '1';
   const dq = useDebounced(q.trim(), 250);
   const filters: TaskFilters = {
@@ -62,6 +65,7 @@ export default function TasksPage() {
     q: dq,
     overdue,
     assignee: assignee ? Number(assignee) : '',
+    client: orgFilter?.id ?? '',
   };
   const tasks = useTasks(filters);
   const kinds = useTaskKinds();
@@ -242,6 +246,14 @@ export default function TasksPage() {
             onChange={(e) => setQ(e.target.value)}
             className={s.search}
           />
+          <Button variant="secondary" size="sm" onClick={() => setPickingOrg(true)}>
+            {orgFilter ? `Организация: ${orgFilter.name}` : 'По организации'}
+          </Button>
+          {orgFilter && (
+            <Button variant="ghost" size="sm" onClick={() => setOrgFilter(null)}>
+              Сбросить
+            </Button>
+          )}
         </div>
         {kindOptions.length > 0 && (
           <div className={s.kindRow}>
@@ -385,6 +397,7 @@ export default function TasksPage() {
         }}
       />
       <TaskFormSheet open={creating} onClose={() => setCreating(false)} />
+      <ClientPickSheet open={pickingOrg} onClose={() => setPickingOrg(false)} onPick={(c) => { setOrgFilter(c); setPickingOrg(false); }} title="Задачи какой организации" />
     </>
   );
 }
