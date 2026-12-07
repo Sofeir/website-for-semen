@@ -180,7 +180,7 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
         <Field label="Что сделать" error={errors.title?.message}>
           <Input {...form.register('title')} data-autofocus autoComplete="off" enterKeyHint="next" />
         </Field>
-        {!hasOrder && (
+        {!hasOrder && !lockedAssignees && (
           <Field label="Организация" optional hint="Задача появится в карточке организации и в поиске по организации">
             <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
               <span>{watchedClient ? (clientName ?? 'Выбрана') : 'Не выбрана'}</span>
