@@ -243,6 +243,7 @@ export interface TaskFilters {
   from?: string;
   to?: string;
   order?: number;
+  client?: number | '';
 }
 
 export const useTasks = (f: TaskFilters = {}, enabled = true) =>
