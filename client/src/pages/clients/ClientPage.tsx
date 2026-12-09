@@ -382,7 +382,7 @@ export default function ClientPage() {
       {tab === 'fleet' && legal && (
         <Card>
           <CardHead title="Чек-лист парка техники">
-            {can('clients.edit') && (
+            {can('clients.fleet') && (
               <Button size="sm" icon={<Save size={16} aria-hidden />} loading={savingFleet} onClick={saveFleet}>
                 Сохранить
               </Button>
@@ -396,7 +396,7 @@ export default function ClientPage() {
         <Card>
           <CardHead title="Выезд к клиенту">
             <div className="row wrap">
-              {can('clients.edit') && (
+              {can('clients.fleet') && (
                 <Button size="sm" variant="secondary" icon={<Plus size={16} aria-hidden />} onClick={() => setAddDevice(true)}>
                   Добавить технику
                 </Button>

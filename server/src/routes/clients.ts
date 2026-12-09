@@ -178,7 +178,7 @@ clientsRouter.put(
 
 clientsRouter.put(
   '/clients/:id/fleet',
-  requirePermission('clients.edit'),
+  requirePermission('clients.fleet'),
   h(async (req, res) => {
     const id = intParam(req.params.id);
     const { rows } = parse(fleetSchema, req.body);
