@@ -29,7 +29,7 @@ export const equipmentRouter = Router();
 /** Добавить технику в список клиента: компьютер или принтер, которые потом проверяют на выезде. */
 equipmentRouter.post(
   '/clients/:id/devices',
-  requirePermission('clients.edit'),
+  requirePermission('clients.fleet'),
   h(async (req, res) => {
     const clientId = intParam(req.params.id);
     const input = parse(clientDeviceSchema, req.body);

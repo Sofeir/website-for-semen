@@ -216,7 +216,7 @@ describe('проверка техники на выезде', () => {
     expect((await lenya.post('/api/inspections', { deviceId: order.device.id, taskId, items: pcItems })).status).toBe(409);
   });
 
-  it('технику клиента добавляет руководитель: номер и отдел, дубль номера не проходит, в выезде она появляется', async () => {
+  it('технику клиента добавляют руководитель и инженер: номер и отдел, дубль номера не проходит, в выезде она появляется', async () => {
     const semen = await loginAs('semen');
     const lenya = await loginAs('kataev');
     const { users } = await dict();
@@ -226,7 +226,6 @@ describe('проверка техники на выезде', () => {
     const add = await semen.post(`/api/clients/${c.body.id}/devices`, { deviceTypeId: pcType, inventoryNo: 'ПК-2', location: 'Столовая 3', hostName: 'KASSA-3', modelText: 'Офисный ПК' });
     expect(add.status).toBe(201);
     expect((await semen.post(`/api/clients/${c.body.id}/devices`, { deviceTypeId: pcType, inventoryNo: 'пк-2' })).status).toBe(409);
-    expect((await lenya.post(`/api/clients/${c.body.id}/devices`, { deviceTypeId: pcType, inventoryNo: 'ПК-5' })).status).toBe(403);
 
     const visit = await semen.post('/api/tasks', {
       title: 'Выезд: ООО Столовая',
