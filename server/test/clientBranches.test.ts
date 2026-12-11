@@ -1,0 +1,85 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { pool } from '../src/db/pool';
+import { dict, inDays, loginAs, resetDb } from './helpers';
+
+beforeAll(resetDb);
+afterAll(() => pool.end());
+
+const mkOrg = (s: any, name: string, inn: string, extra: object = {}) =>
+  s.post('/api/clients', { kind: 'legal', name, phone: '+79000000100', inn, ...extra });
+
+async function intake(s: any, clientId: number, responsibleId: number, extra: object = {}) {
+  const { laptop } = await dict();
+  return s.post('/api/intake', {
+    clientKind: 'legal',
+    clientId,
+    devices: [{ device: { deviceTypeId: laptop, serial: `SN-${Math.random()}` }, faultText: 'x' }],
+    responsibleId,
+    dueAt: inDays(1),
+    ...extra,
+  });
+}
+
+describe('филиалы контрагента', () => {
+  it('добавить, изменить, удалить; заявка с филиалом: название, поиск, фильтр', async () => {
+    const { users } = await dict();
+    const admin = await loginAs('golenkov');
+    const org = (await mkOrg(admin, 'Логист Авто', '7707083893')).body.id;
+    const other = (await mkOrg(admin, 'Другие', '7810000007')).body.id;
+
+    const add = await admin.post(`/api/clients/${org}/branches`, { name: 'Тюмень', address: 'ул. Мира 1', contactPerson: 'Иван', phone: '+79001112233' });
+    expect(add.status).toBe(201);
+    expect((await admin.post(`/api/clients/${org}/branches`, { name: 'тюмень' })).status).toBe(409);
+    const foreign = (await admin.post(`/api/clients/${other}/branches`, { name: 'Омск' })).body.id;
+
+    // чужой филиал в заявку не попадает
+    expect((await intake(admin, org, users.isakov, { branchId: foreign })).status).toBe(400);
+    const ok = await intake(admin, org, users.isakov, { branchId: add.body.id });
+    expect(ok.status).toBe(201);
+    const plain = await intake(admin, org, users.isakov);
+    expect(plain.status).toBe(201);
+
+    const list = (await admin.get(`/api/orders?client=${org}`)).body;
+    expect(list.map((o: any) => o.clientName).sort()).toEqual(['Логист Авто', 'Логист Авто, Тюмень']);
+    expect((await admin.get(`/api/orders?branch=${add.body.id}`)).body).toHaveLength(1);
+    expect((await admin.get('/api/orders?q=тюмень')).body).toHaveLength(1);
+
+    // изменение названия видно в заявках; удаление филиала не удаляет заявку
+    expect((await admin.put(`/api/branches/${add.body.id}`, { name: 'Тюмень-2' })).status).toBe(200);
+    expect((await admin.get(`/api/orders?branch=${add.body.id}`)).body[0].clientName).toBe('Логист Авто, Тюмень-2');
+    expect((await admin.del(`/api/branches/${add.body.id}`)).status).toBe(200);
+    expect((await admin.get(`/api/orders?client=${org}`)).body.map((o: any) => o.clientName)).toEqual(['Логист Авто', 'Логист Авто']);
+
+    // инженер читает список, но не правит
+    const eng = await loginAs('kataev');
+    expect((await eng.get(`/api/clients/${org}/branches`)).status).toBe(200);
+    expect((await eng.post(`/api/clients/${org}/branches`, { name: 'Омск' })).status).toBe(403);
+  });
+
+  it('«сделать филиалом»: предпросмотр ничего не меняет, применение переносит заявки с филиалом', async () => {
+    const { users } = await dict();
+    const admin = await loginAs('golenkov');
+    const main = (await mkOrg(admin, 'Логист Транс', '5003052974')).body.id;
+    const dup = (await mkOrg(admin, 'Логист Транс Челябинск', '7743013902', { address: 'Челябинск, Ленина 5', contactPerson: 'Пётр' })).body.id;
+    expect((await intake(admin, dup, users.isakov)).status).toBe(201);
+
+    const prev = await admin.post(`/api/clients/${dup}/make-branch`, { targetId: main });
+    expect(prev.status).toBe(200);
+    expect(prev.body.branchName).toBe('Челябинск');
+    expect(prev.body.moves.orders).toBe(1);
+    expect((await admin.get(`/api/orders?client=${main}`)).body).toHaveLength(0);
+
+    const done = await admin.post(`/api/clients/${dup}/make-branch`, { targetId: main, apply: true });
+    expect(done.status).toBe(200);
+    const orders = (await admin.get(`/api/orders?client=${main}`)).body;
+    expect(orders.map((o: any) => o.clientName)).toEqual(['Логист Транс, Челябинск']);
+    const br = (await admin.get(`/api/clients/${main}/branches`)).body;
+    expect(br).toMatchObject([{ name: 'Челябинск', address: 'Челябинск, Ленина 5', contactPerson: 'Пётр', ordersCount: 1 }]);
+
+    // повторно то же имя нельзя; инженеру нельзя
+    const dup2 = (await mkOrg(admin, 'Логист Транс Челябинск', '7814000005')).body.id;
+    expect((await admin.post(`/api/clients/${dup2}/make-branch`, { targetId: main, apply: true })).status).toBe(409);
+    const eng = await loginAs('kataev');
+    expect((await eng.post(`/api/clients/${dup2}/make-branch`, { targetId: main })).status).toBe(403);
+  });
+});

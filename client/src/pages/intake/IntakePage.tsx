@@ -17,7 +17,7 @@ import {
 } from '@sd/shared';
 import { useMe } from '@/app/auth';
 import { api, ApiError } from '@/api/http';
-import { useClient, useClientDevices, useDictionaries, useInvalidate, useSettings, useUsers } from '@/api/queries';
+import { useBranches, useClient, useClientDevices, useDictionaries, useInvalidate, useSettings, useUsers } from '@/api/queries';
 import { defaultDueDate } from '@/lib/dates';
 import { useDocumentTitle } from '@/lib/hooks';
 import { dueDaysFor } from '@/lib/stages';
@@ -27,7 +27,7 @@ import { ContactPicker } from '@/components/ContactPicker';
 import { DueInput, UserSelect } from '@/components/Pickers';
 import { Button } from '@/ui/Button';
 import { Card, ErrorBox, PageHeader, Spinner } from '@/ui/Display';
-import { Checkbox, Field, Input, Segmented, Textarea, formStyles } from '@/ui/Form';
+import { Checkbox, Field, Input, Segmented, Select, Textarea, formStyles } from '@/ui/Form';
 import { Sheet } from '@/ui/Sheet';
 import { useToast } from '@/ui/Toast';
 import { DeviceSection } from './DeviceSection';
@@ -94,6 +94,7 @@ export default function IntakePage() {
       dueAt: '',
       comment: null,
       branch: null,
+      branchId: null,
       requesterName: null,
       contactId: null,
       userContactId: null,
@@ -105,6 +106,7 @@ export default function IntakePage() {
   const errors = formState.errors;
   const devices = useFieldArray({ control, name: 'devices' });
   const pastDevices = useClientDevices(client?.id);
+  const branches = useBranches(client?.id ?? null, kind === 'legal');
   const clientDetail = useClient(kind === 'legal' && client ? client.id : 0);
 
   const diagnostics = dict.data?.stages.filter((st) => st.isActive)[1];
@@ -165,6 +167,7 @@ export default function IntakePage() {
     pickContact(null);
     setValue('clientId', c?.id ?? null, { shouldValidate: formState.isSubmitted });
     setValue('newClient', null);
+    setValue('branchId', null);
   };
 
   const startNew = (prefill: { name?: string; phone?: string; inn?: string }) => {
@@ -265,6 +268,7 @@ export default function IntakePage() {
       devices: [emptyDevice()],
       comment: null,
       branch: null,
+      branchId: null,
       requesterName: null,
       contactId: null,
       userContactId: null,
@@ -479,9 +483,22 @@ export default function IntakePage() {
                         ))}
                     </div>
                   </Field>
-                  <Field label="Филиал" optional hint="Если у организации несколько филиалов">
-                    <Input {...register('branch')} placeholder="Например: Красноуральск" />
-                  </Field>
+                  {branches.data?.length ? (
+                    <Field label="Филиал" optional hint="Если заявка от одного из филиалов">
+                      <Select {...register('branchId', { setValueAs: (v) => (v ? Number(v) : null) })}>
+                        <option value="">Без филиала</option>
+                        {branches.data.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.name}
+                          </option>
+                        ))}
+                      </Select>
+                    </Field>
+                  ) : (
+                    <Field label="Филиал" optional hint="Если у организации несколько филиалов">
+                      <Input {...register('branch')} placeholder="Например: Красноуральск" />
+                    </Field>
+                  )}
                 </div>
               )}
               <Field label="Комментарий к приёму" optional>

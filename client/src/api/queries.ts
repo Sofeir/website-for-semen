@@ -12,6 +12,7 @@ import type {
   Analytics,
   AnalyticsMasterDetail,
   ClientDetail,
+  Branch,
   Contact,
   ContactHit,
   Client,
@@ -78,7 +79,7 @@ export const keys = {
 export const SCOPE_KEYS: Record<string, string[]> = {
   orders: ['orders', 'order', 'dashboard', 'customerOrders', 'customerOrder', 'deviceWorks', 'deviceVisits', 'clientWorks', 'report'],
   tasks: ['tasks', 'task', 'dashboard', 'order', 'customerTasks', 'visits', 'taskKinds'],
-  clients: ['clients', 'client', 'deviceWorks', 'deviceVisits', 'clientWorks', 'report', 'clientDevices', 'clientInspections', 'visitDevices', 'servicePlan', 'servicePlans', 'visits'],
+  clients: ['clients', 'client', 'branches', 'deviceWorks', 'deviceVisits', 'clientWorks', 'report', 'clientDevices', 'clientInspections', 'visitDevices', 'servicePlan', 'servicePlans', 'visits'],
   dashboard: ['dashboard'],
   dictionaries: ['dictionaries'],
   acts: ['acts', 'act', 'order'],
@@ -132,6 +133,13 @@ export const useContacts = (clientId: number | null, q = '', enabled = true) =>
     queryFn: () => api.get<Contact[]>(`/clients/${clientId}/contacts${q ? `?q=${encodeURIComponent(q)}` : ''}`),
     enabled: enabled && Boolean(clientId),
     placeholderData: keepPreviousData,
+  });
+
+export const useBranches = (clientId: number | null, enabled = true) =>
+  useQuery({
+    queryKey: ['branches', clientId],
+    queryFn: () => api.get<Branch[]>(`/clients/${clientId}/branches`),
+    enabled: enabled && Boolean(clientId),
   });
 
 export const useContactSearch = (q: string, enabled = true) =>
@@ -200,6 +208,7 @@ export interface OrderFilters {
   issued?: string;
   sort?: string;
   client?: number;
+  branch?: number;
   /** cartridge — только картриджи, equipment — вся остальная техника. */
   type?: 'cartridge' | 'equipment';
   limit?: number;

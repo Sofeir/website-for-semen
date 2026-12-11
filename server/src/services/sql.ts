@@ -29,7 +29,8 @@ export const DEVICE_TITLE =`concat_ws(' ', dt.name, coalesce(b.name, d.brand_tex
 
 export const ORDER_SELECT = `
   SELECT o.id, o.number,
-         o.client_id AS "clientId", c.name AS "clientName", c.kind AS "clientKind", c.phone AS "clientPhone",
+         o.client_id AS "clientId", concat_ws(', ', c.name, br.name) AS "clientName", c.kind AS "clientKind", c.phone AS "clientPhone",
+         o.branch_id AS "branchId", br.name AS "branchName",
          ${DEVICE_TITLE} AS "deviceTitle", dt.name AS "deviceType", d.serial,
          coalesce(nullif(concat_ws(', ',
            (SELECT string_agg(f.name, ', ' ORDER BY f.sort, f.name) FROM faults f WHERE f.id = ANY (o.fault_ids)),
@@ -42,6 +43,7 @@ export const ORDER_SELECT = `
          (o.stage_due_at IS NOT NULL AND o.stage_due_at < now() AND NOT s.is_final) AS overdue
     FROM orders o
     JOIN clients c ON c.id = o.client_id
+    LEFT JOIN client_branches br ON br.id = o.branch_id
     JOIN devices d ON d.id = o.device_id
     JOIN device_types dt ON dt.id = d.device_type_id
     LEFT JOIN brands b ON b.id = d.brand_id

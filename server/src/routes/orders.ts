@@ -147,6 +147,7 @@ ordersRouter.get(
     if (req.query.mine === '1') add((p) => `o.responsible_id = ${p}`, req.user!.id);
     if (req.query.kind === 'person' || req.query.kind === 'legal') add((p) => `c.kind = ${p}`, req.query.kind);
     if (req.query.client) add((p) => `o.client_id = ${p}`, Number(req.query.client));
+    if (req.query.branch) add((p) => `o.branch_id = ${p}`, Number(req.query.branch));
     // type: cartridge — только заявки на картриджи, equipment — всё остальное
     if (req.query.type === 'cartridge') add((p) => `dt.name = ${p}`, CARTRIDGE_DEVICE_TYPE);
     else if (req.query.type === 'equipment') add((p) => `dt.name <> ${p}`, CARTRIDGE_DEVICE_TYPE);
@@ -162,7 +163,7 @@ ordersRouter.get(
       where.push(
         `(o.number ILIKE ${p} OR c.name ILIKE ${p} OR c.phone_digits LIKE ${p} OR d.serial ILIKE ${p}
           OR coalesce(b.name, d.brand_text) ILIKE ${p} OR coalesce(m.name, d.model_text) ILIKE ${p} OR o.fault_text ILIKE ${p}
-          OR d.inventory_no ILIKE ${p} OR d.location ILIKE ${p} OR o.requester_name ILIKE ${p} OR o.branch ILIKE ${p}
+          OR d.inventory_no ILIKE ${p} OR d.location ILIKE ${p} OR o.requester_name ILIKE ${p} OR o.branch ILIKE ${p} OR br.name ILIKE ${p}
           OR c.contact_person ILIKE ${p} OR c.inn ILIKE ${p}
           OR EXISTS (SELECT 1 FROM client_contacts cc WHERE cc.client_id = c.id AND (cc.full_name ILIKE ${p} OR cc.phone_digits LIKE ${p})))`,
       );

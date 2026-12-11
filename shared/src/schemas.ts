@@ -149,6 +149,8 @@ export const intakeSchema = z
     comment: optionalText(2000),
     /** Филиал и сотрудник организации, от которого пришла заявка. */
     branch: optionalText(200),
+    /** Филиал из карточки контрагента; если у контрагента филиалов нет, пишут текстом в `branch`. */
+    branchId: optionalId,
     requesterName: optionalText(200),
     /** Человек из организации, от которого пришла заявка (из подсказок или добавленный на месте). */
     contactId: optionalId,
@@ -176,6 +178,15 @@ export type IntakeInput = z.infer<typeof intakeSchema>;
 // ---------- Учёт техники ----------
 
 /** Человек организации: ФИО и телефон обязательны, должность нет. */
+/** Филиал контрагента: название или город обязательны. */
+export const branchSchema = z.object({
+  name: text(120).min(2, 'Укажите название или город'),
+  address: optionalText(300),
+  contactPerson: optionalText(120),
+  phone: optionalText(32),
+});
+export type BranchInput = z.infer<typeof branchSchema>;
+
 export const contactSchema = z.object({
   fullName: text(120).min(2, 'Укажите ФИО'),
   phone: text(32).min(5, 'Укажите телефон'),

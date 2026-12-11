@@ -17,6 +17,7 @@ import { tasksRouter } from './routes/tasks';
 import { equipmentRouter } from './routes/equipment';
 import { reportsRouter } from './routes/reports';
 import { contactsRouter } from './routes/contacts';
+import { branchesRouter } from './routes/branches';
 import { analyticsRouter } from './routes/analytics';
 import { notificationsRouter } from './routes/notifications';
 import { pushRouter } from './routes/push';
@@ -102,6 +103,7 @@ export function createApp() {
   api.use(reportsRouter);
   api.use(reportsXlsxRouter);
   api.use(contactsRouter);
+  api.use(branchesRouter);
   api.use(analyticsRouter);
   api.use(notificationsRouter);
   api.use(pushRouter);
