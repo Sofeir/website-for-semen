@@ -18,6 +18,7 @@ import { purchasesRouter } from '../../../server/src/routes/purchases';
 import { equipmentRouter } from '../../../server/src/routes/equipment';
 import { reportsRouter } from '../../../server/src/routes/reports';
 import { contactsRouter } from '../../../server/src/routes/contacts';
+import { branchesRouter } from '../../../server/src/routes/branches';
 import { analyticsRouter } from '../../../server/src/routes/analytics';
 import { notificationsRouter } from '../../../server/src/routes/notifications';
 import { actsRouter } from '../../../server/src/routes/acts';
@@ -53,6 +54,7 @@ for (const r of [
   equipmentRouter,
   reportsRouter,
   contactsRouter,
+  branchesRouter,
   analyticsRouter,
   notificationsRouter,
   personalRouter,
