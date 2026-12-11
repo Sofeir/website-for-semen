@@ -97,6 +97,8 @@
   }
   .headActions {
     grid-column: auto;
+    max-width: 420px;
+    justify-content: flex-end;
   }
 }
 
