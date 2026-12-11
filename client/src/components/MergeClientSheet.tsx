@@ -17,6 +17,7 @@ interface Plan {
   fleetRows: number;
   fleetSame: number;
   servicePlan: 'move' | 'skip' | 'none';
+  branchName?: string;
 }
 
 const LABELS: [string, string][] = [
@@ -35,7 +36,19 @@ const LABELS: [string, string][] = [
  * Перенос всего от одной организации к другой: заявки, техника, журнал работ, выезды, задачи, люди, парк, график.
  * Номера заявок и актов не меняются. Старая организация остаётся пустой, её удаляют потом сами.
  */
-export function MergeClientSheet({ open, onClose, from }: { open: boolean; onClose: () => void; from: { id: number; name: string } }) {
+export function MergeClientSheet({
+  open,
+  onClose,
+  from,
+  asBranch = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  from: { id: number; name: string };
+  /** Не просто перенести, а сделать эту организацию филиалом выбранной: заявки получат филиал. */
+  asBranch?: boolean;
+}) {
+  const endpoint = asBranch ? 'make-branch' : 'merge';
   const inv = useInvalidate();
   const toast = useToast();
   const [pick, setPick] = useState(false);
@@ -55,7 +68,7 @@ export function MergeClientSheet({ open, onClose, from }: { open: boolean; onClo
     setPick(false);
     setError('');
     try {
-      setPlan(await api.post<Plan>(`/clients/${from.id}/merge`, { targetId: c.id }));
+      setPlan(await api.post<Plan>(`/clients/${from.id}/${endpoint}`, { targetId: c.id }));
     } catch (e) {
       setError((e as ApiError).message);
     }
@@ -66,9 +79,12 @@ export function MergeClientSheet({ open, onClose, from }: { open: boolean; onClo
     setBusy(true);
     setError('');
     try {
-      await api.post(`/clients/${from.id}/merge`, { targetId: plan.to.id, apply: true });
-      inv('clients', 'client', 'orders', 'order', 'tasks', 'dashboard', 'report');
-      toast.success('Всё перенесено', `Теперь это в «${plan.to.name}». «${from.name}» осталась пустой: удалите её, когда проверите.`);
+      await api.post(`/clients/${from.id}/${endpoint}`, { targetId: plan.to.id, apply: true });
+      inv('clients', 'client', 'branches', 'orders', 'order', 'tasks', 'dashboard', 'report');
+      toast.success(
+        asBranch ? `Теперь это филиал «${plan.branchName}»` : 'Всё перенесено',
+        `Всё перенесено в «${plan.to.name}». «${from.name}» осталась пустой: удалите её, когда проверите.`,
+      );
       onClose();
     } catch (e) {
       setError((e as ApiError).message);
@@ -88,12 +104,12 @@ export function MergeClientSheet({ open, onClose, from }: { open: boolean; onClo
           if (!plan) onClose();
         }}
         onPick={choose}
-        title={`Куда перенести «${from.name}»`}
+        title={asBranch ? `Чьим филиалом сделать «${from.name}»` : `Куда перенести «${from.name}»`}
       />
       <Sheet
         open={open && !pick && (Boolean(plan) || Boolean(error))}
         onClose={onClose}
-        title="Перенести всё в другую организацию"
+        title={asBranch ? 'Сделать филиалом' : 'Перенести всё в другую организацию'}
         subtitle={plan ? `«${plan.from.name}» → «${plan.to.name}»` : undefined}
         width={560}
         footer={
@@ -103,7 +119,7 @@ export function MergeClientSheet({ open, onClose, from }: { open: boolean; onClo
             </Button>
             {plan && (
               <Button icon={<GitMerge size={18} aria-hidden />} loading={busy} onClick={apply}>
-                Перенести
+                {asBranch ? 'Сделать филиалом' : 'Перенести'}
               </Button>
             )}
           </>
@@ -113,6 +129,12 @@ export function MergeClientSheet({ open, onClose, from }: { open: boolean; onClo
           {error && <ErrorBox>{error}</ErrorBox>}
           {plan && (
             <>
+              {asBranch && (
+                <p>
+                  У «{plan.to.name}» появится филиал <b>«{plan.branchName}»</b> с адресом, контактным лицом и телефоном из «{plan.from.name}». Заявки
+                  будут записаны на этот филиал.
+                </p>
+              )}
               <p>
                 Всё, что относится к «{plan.from.name}», станет относиться к «{plan.to.name}». Номера заявок, актов и квитанций не меняются.
                 Если что-то пойдёт не так, ничего не изменится.

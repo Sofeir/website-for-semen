@@ -101,6 +101,17 @@ export interface Device {
   userPosition: string | null;
 }
 
+/** Филиал контрагента. */
+export interface Branch {
+  id: number;
+  clientId: number;
+  name: string;
+  address: string | null;
+  contactPerson: string | null;
+  phone: string | null;
+  ordersCount: number;
+}
+
 export interface Contact {
   id: number;
   clientId: number;
@@ -188,7 +199,10 @@ export interface OrderListItem {
   id: number;
   number: string;
   clientId: number;
+  /** Название контрагента; если выбран филиал, то «Контрагент, Филиал». */
   clientName: string;
+  branchId: number | null;
+  branchName: string | null;
   clientKind: ClientKind;
   clientPhone: string | null;
   deviceTitle: string;

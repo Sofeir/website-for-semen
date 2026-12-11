@@ -276,7 +276,7 @@ export default function OrderPage() {
                 ['Тип', o.device.deviceType],
                 ['Марка и модель', [o.device.brand, o.device.model].filter(Boolean).join(' ') || '—'],
                 ['Серийный номер', o.device.serial || 'не указан'],
-                ['Филиал', o.branch],
+                ['Филиал', o.branchName ?? o.branch],
                 [
                   'Заявку подал',
                   o.contact ? (

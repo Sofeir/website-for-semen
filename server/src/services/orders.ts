@@ -132,6 +132,14 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
     if (!contact) throw new HttpError(400, 'Этот сотрудник не из выбранной организации');
   }
 
+  // Филиал: только из филиалов выбранной организации
+  let branchId: number | null = null;
+  if (input.branchId) {
+    const b = await one<{ id: number }>('SELECT id FROM client_branches WHERE id = $1 AND client_id = $2', [input.branchId, clientId], db);
+    if (!b) throw new HttpError(400, 'Этот филиал не из выбранной организации');
+    branchId = b.id;
+  }
+
   // Пользователь техники: тоже человек этой организации
   let userContactId: number | null = null;
   if (input.userContactId) {
@@ -214,8 +222,8 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
     const order = await one<{ id: number }>(
       `INSERT INTO orders (number, batch_id, client_id, device_id, stage_id, responsible_id, stage_due_at,
                            fault_ids, fault_text, appearance, appearance_note, kit, kit_note, device_password,
-                           department, comment, accepted_by, branch, requester_name, contact_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
+                           department, comment, accepted_by, branch, requester_name, contact_id, branch_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING id`,
       [
         number,
         batch!.id,
@@ -238,6 +246,7 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
         input.branch,
         contact ? contact.full_name : input.requesterName,
         contact?.id ?? null,
+        branchId,
       ],
       db,
     );

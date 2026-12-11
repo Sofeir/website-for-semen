@@ -16,17 +16,18 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { formatPhone, inspectionKindOf, type Contact, type FleetRowDto } from '@sd/shared';
+import { formatPhone, inspectionKindOf, type Branch, type Contact, type FleetRowDto } from '@sd/shared';
 import { useAuth } from '@/app/auth';
 import { useConfirm } from '@/ui/Confirm';
 import { api, ApiError } from '@/api/http';
-import { useClient, useContacts, useInvalidate } from '@/api/queries';
+import { useBranches, useClient, useContacts, useInvalidate } from '@/api/queries';
 import { fmtWhen } from '@/lib/dates';
 import { useDocumentTitle } from '@/lib/hooks';
 import { AttachHint, AttachmentList, UploadButton } from '@/components/Attachments';
 import { BackLink } from '@/components/BackLink';
 import { MergeClientSheet } from '@/components/MergeClientSheet';
 import { ClientFormSheet } from '@/components/ClientFormSheet';
+import { BranchFormSheet } from '@/components/BranchFormSheet';
 import { ContactFormSheet, contactLine } from '@/components/ContactPicker';
 import { DeviceAddSheet } from '@/components/DeviceAddSheet';
 import { DeviceJournalSheet } from '@/components/DeviceJournalSheet';
@@ -39,12 +40,13 @@ import { TaskFormSheet } from '@/components/TaskFormSheet';
 import { TaskRow } from '@/components/TaskRow';
 import { TaskSheet } from '@/components/TaskSheet';
 import { Button, ButtonLink, IconButton } from '@/ui/Button';
+import { Select } from '@/ui/Form';
 import { Card, CardHead, EmptyState, ErrorBox, Pill, Spinner, Tabs } from '@/ui/Display';
 import { useToast } from '@/ui/Toast';
 import s from './ClientPage.module.css';
 import { DocLink } from '@/components/FileViewer';
 
-type Tab = 'orders' | 'devices' | 'people' | 'docs' | 'tasks' | 'fleet' | 'service';
+type Tab = 'orders' | 'devices' | 'branches' | 'people' | 'docs' | 'tasks' | 'fleet' | 'service';
 
 export default function ClientPage() {
   const id = Number(useParams().id);
@@ -67,6 +69,10 @@ export default function ClientPage() {
   const [journalFor, setJournalFor] = useState<number | null>(null);
   const [refillOpen, setRefillOpen] = useState(false);
   const people = useContacts(id, '', true);
+  const branches = useBranches(id, c?.kind === 'legal');
+  const [branchForm, setBranchForm] = useState<{ open: boolean; branch: Branch | null }>({ open: false, branch: null });
+  const [branchFilter, setBranchFilter] = useState('');
+  const [makingBranch, setMakingBranch] = useState(false);
   const [contactForm, setContactForm] = useState<{ open: boolean; contact: Contact | null }>({ open: false, contact: null });
   useDocumentTitle(c?.name ?? 'Клиент');
 
@@ -99,6 +105,25 @@ export default function ClientPage() {
   const active = c.orders.filter((o) => !o.issuedAt);
   const totals = fleetTotals(c.fleet);
   const canPeople = legal && can('clients.edit');
+
+  const removeBranch = async (b: Branch) => {
+    const ok = await confirm({
+      title: `Удалить филиал «${b.name}»?`,
+      body: b.ordersCount
+        ? `Заявки (${b.ordersCount}) останутся у «${c.name}», но без филиала.`
+        : 'Заявок у этого филиала нет.',
+      confirm: 'Удалить',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await api.del(`/branches/${b.id}`);
+      inv('branches', 'orders', 'order', 'client');
+      toast.success('Филиал удалён');
+    } catch (e) {
+      toast.error('Не получилось', (e as ApiError).message);
+    }
+  };
 
   const removeContact = async (contact: Contact) => {
     try {
@@ -140,7 +165,8 @@ export default function ClientPage() {
     { value: 'docs', label: 'Документы', count: c.documents.length + c.attachments.length },
     { value: 'tasks', label: 'Задачи', count: c.tasks.filter((t) => t.status === 'open').length },
   ];
-  if (legal && can('clients.edit')) tabs.splice(2, 0, { value: 'people', label: 'Сотрудники', count: people.data?.length });
+  if (legal && (branches.data?.length || can('clients.edit'))) tabs.splice(2, 0, { value: 'branches', label: 'Филиалы', count: branches.data?.length });
+  if (legal && can('clients.edit')) tabs.splice(3, 0, { value: 'people', label: 'Сотрудники', count: people.data?.length });
   if (legal) tabs.push({ value: 'fleet', label: 'Парк техники', count: totals.pc + totals.mfu });
   tabs.push({ value: 'service', label: 'Выезд', count: c.devices.filter((d) => inspectionKindOf(d.deviceType)).length });
 
@@ -220,6 +246,11 @@ export default function ClientPage() {
               Перенести всё в другую организацию
             </Button>
           )}
+          {can('clients.edit') && legal && (
+            <Button variant="secondary" icon={<GitMerge size={18} aria-hidden />} onClick={() => setMakingBranch(true)}>
+              Сделать филиалом
+            </Button>
+          )}
           {can('clients.edit') && (
             <Button variant="danger" icon={<Trash2 size={18} aria-hidden />} onClick={removeClient}>
               Удалить
@@ -228,6 +259,7 @@ export default function ClientPage() {
         </div>
       </header>
       <MergeClientSheet open={merging} onClose={() => setMerging(false)} from={{ id: c.id, name: c.name }} />
+      <MergeClientSheet open={makingBranch} onClose={() => setMakingBranch(false)} from={{ id: c.id, name: c.name }} asBranch />
 
       <div className={s.tabs}>
         <Tabs label="Разделы карточки" grid items={tabs} value={tab} onChange={setTab} />
@@ -235,10 +267,62 @@ export default function ClientPage() {
 
       {tab === 'orders' && (
         <Card>
+          {branches.data?.length ? (
+            <Select aria-label="Филиал" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
+              <option value="">Все филиалы</option>
+              <option value="0">Без филиала</option>
+              {branches.data.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          ) : null}
           {c.orders.length ? (
-            c.orders.map((o) => <OrderRow key={o.id} order={o} />)
+            c.orders.filter((o) => !branchFilter || String(o.branchId ?? 0) === branchFilter).map((o) => <OrderRow key={o.id} order={o} />)
           ) : (
             <EmptyState icon={<FileText />} title="Заявок ещё не было" />
+          )}
+        </Card>
+      )}
+
+      {tab === 'branches' && legal && (
+        <Card>
+          <CardHead title="Филиалы" count={branches.data?.length}>
+            {can('clients.edit') && (
+              <Button variant="secondary" size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => setBranchForm({ open: true, branch: null })}>
+                Добавить
+              </Button>
+            )}
+          </CardHead>
+          {branches.data?.length ? (
+            <ul className={s.devices}>
+              {branches.data.map((b) => (
+                <li key={b.id} className={s.device}>
+                  <b>{b.name}</b>
+                  <span>{[b.address, b.contactPerson, b.phone && formatPhone(b.phone)].filter(Boolean).join(', ') || 'Данные не указаны'}</span>
+                  <span className="row wrap" style={{ gap: 4 }}>
+                    <ButtonLink to={`/orders?view=list&branch=${b.id}`} variant="ghost" size="sm">
+                      Заявки: {b.ordersCount}
+                    </ButtonLink>
+                    {can('clients.edit') && (
+                      <>
+                        <Button variant="ghost" size="sm" onClick={() => setBranchForm({ open: true, branch: b })}>
+                          Изменить
+                        </Button>
+                        <IconButton label="Удалить филиал" onClick={() => removeBranch(b)}>
+                          <Trash2 />
+                        </IconButton>
+                      </>
+                    )}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={<Building2 />} title="Филиалов нет">
+              Добавьте филиал, и при приёме техники от этой организации его можно будет выбрать.
+            </EmptyState>
           )}
         </Card>
       )}
@@ -442,6 +526,7 @@ export default function ClientPage() {
       <ClientFormSheet open={editing} onClose={() => setEditing(false)} client={c} />
       <DeviceJournalSheet device={c.devices.find((d) => d.id === journalFor) ?? null} onClose={() => setJournalFor(null)} />
       <RefillSheet clientId={c.id} open={refillOpen} onClose={() => setRefillOpen(false)} />
+      <BranchFormSheet open={branchForm.open} clientId={c.id} branch={branchForm.branch} onClose={() => setBranchForm({ open: false, branch: null })} />
       <ContactFormSheet
         open={contactForm.open}
         clientId={c.id}

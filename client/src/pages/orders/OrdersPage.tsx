@@ -9,6 +9,7 @@ import { AdvanceSheet, type AdvanceTarget } from '@/components/AdvanceSheet';
 import { UserSelect } from '@/components/Pickers';
 import { OrderRow } from '@/components/OrderRow';
 import { Card, EmptyState, ErrorBox, PageHeader, Spinner } from '@/ui/Display';
+import { Button } from '@/ui/Button';
 import { Checkbox, Input, Segmented, Select } from '@/ui/Form';
 import { Kanban } from './Kanban';
 import { OrdersTable } from './OrdersTable';
@@ -69,6 +70,7 @@ export default function OrdersPage() {
     stage: view === 'list' ? stageId : ('' as const),
     issued: view === 'list' ? (params.get('issued') ?? '') : '',
     sort: params.get('sort') ?? '',
+    branch: params.get('branch') ? Number(params.get('branch')) : undefined,
     type: showCartridges ? undefined : ('equipment' as const),
   };
   const orders = useOrders(filters);
@@ -123,6 +125,11 @@ export default function OrdersPage() {
           Фильтры{activeFilters ? ` (${activeFilters})` : ''}
         </button>
         <div className={s.filters} data-open={showFilters} ref={filtersRef}>
+          {filters.branch && (
+            <Button variant="secondary" size="sm" onClick={() => set('branch', null)}>
+              Только один филиал ✕
+            </Button>
+          )}
           {can('orders.viewAll') && (
             <UserSelect
               aria-label="Ответственный"
