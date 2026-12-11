@@ -62,7 +62,8 @@ export const TASK_SELECT = `
          (SELECT concat_ws(' ', dt.name, coalesce(b.name, d.brand_text), coalesce(m.name, d.model_text))
             FROM devices d JOIN device_types dt ON dt.id = d.device_type_id
             LEFT JOIN brands b ON b.id = d.brand_id LEFT JOIN models m ON m.id = d.model_id WHERE d.id = o.device_id) AS "deviceTitle",
-         coalesce(t.client_id, o.client_id) AS "clientId", c.name AS "clientName",
+         coalesce(t.client_id, o.client_id) AS "clientId", concat_ws(', ', c.name, brt.name) AS "clientName",
+         coalesce(t.branch_id, o.branch_id) AS "branchId",
          t.start_at AS "startAt", t.due_at AS "dueAt", t.deadline_at AS "deadlineAt",
          t.closed_at AS "closedAt", ucl.full_name AS "closedByName", t.close_comment AS "closeComment",
          (t.stage_id IS NOT NULL) AS "isStageTask", t.stage_id AS "stageId", (SELECT sg.name FROM stages sg WHERE sg.id = t.stage_id) AS "stageName",
@@ -84,7 +85,8 @@ export const TASK_SELECT = `
     LEFT JOIN users ucl ON ucl.id = t.closed_by
     LEFT JOIN users ucb ON ucb.id = t.confirm_by
     LEFT JOIN orders o ON o.id = t.order_id
-    LEFT JOIN clients c ON c.id = coalesce(t.client_id, o.client_id)`;
+    LEFT JOIN clients c ON c.id = coalesce(t.client_id, o.client_id)
+    LEFT JOIN client_branches brt ON brt.id = coalesce(t.branch_id, o.branch_id)`;
 
 export const DEVICE_SELECT = `
   SELECT d.id, d.client_id AS "clientId", d.device_type_id AS "deviceTypeId", dt.name AS "deviceType",

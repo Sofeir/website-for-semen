@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { inspectionKindOf, taskSchema, type Attachment, type TaskDetail, type TaskInput } from '@sd/shared';
 import { useAuth, useMe } from '@/app/auth';
 import { api, ApiError } from '@/api/http';
-import { useClient, useClientDevices, useInvalidate, useSettings, useTaskKinds } from '@/api/queries';
+import { useBranches, useClient, useClientDevices, useInvalidate, useSettings, useTaskKinds } from '@/api/queries';
 import { defaultDueDate, fmtWhen, startForDue } from '@/lib/dates';
 import { Button } from '@/ui/Button';
 import { ErrorBox } from '@/ui/Display';
@@ -22,6 +22,8 @@ interface Props {
   task?: TaskDetail;
   orderId?: number;
   clientId?: number;
+  /** Филиал организации, для которого ставится задача. */
+  branchId?: number;
   presetTitle?: string;
   /** Выезд к клиенту — задача попадёт в раздел «Выезды». */
   visit?: boolean;
@@ -32,7 +34,7 @@ interface Props {
 const VISIT_PREFIX = { onsite: 'Выезд: ', remote: 'Удалённое обслуживание: ' } as const;
 
 /** Создание и правка задачи. Рабочее время ограничено настройкой (по умолчанию до 19:00). */
-export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTitle, visit, visitMode }: Props) {
+export function TaskFormSheet({ open, onClose, task, orderId, clientId, branchId, presetTitle, visit, visitMode }: Props) {
   const [mode, setMode] = useState<'onsite' | 'remote'>(visitMode ?? 'onsite');
   const [checklist, setChecklist] = useState<string[]>([]);
   const [files, setFiles] = useState<Attachment[]>([]);
@@ -75,6 +77,7 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
             watcherIds: task.watcherIds,
             orderId: task.orderId,
             clientId: task.clientId,
+            branchId: task.branchId,
             startAt: task.startAt,
             dueAt: task.dueAt,
             kindId: task.kindId,
@@ -86,13 +89,14 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
             watcherIds: [],
             orderId: orderId ?? null,
             clientId: clientId ?? null,
+            branchId: branchId ?? null,
             // срок по умолчанию — завтра; начало тогда — с начала рабочего дня, а для «сегодня» — с текущего момента
             startAt: startForDue(settings.data?.work, defaultDueDate(settings.data?.work)).toISOString(),
             dueAt: defaultDueDate(settings.data?.work).toISOString(),
             kindId: null,
           },
     );
-  }, [open, task, orderId, clientId, presetTitle, visitMode, me.id, settings.data?.work, form]);
+  }, [open, task, orderId, clientId, branchId, presetTitle, visitMode, me.id, settings.data?.work, form]);
 
   const errors = form.formState.errors;
   const rootError = (errors.root?.message as string) || '';
@@ -132,8 +136,10 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
   const lockedAssignees = Boolean(task && task.creatorId !== me.id && !can('tasks.manageAll'));
   // Организация нужна задаче без заявки: у заявки она своя
   const watchedClient = form.watch('clientId');
+  const watchedBranch = form.watch('branchId');
   const clientName = pickedName ?? (task && watchedClient === task.clientId ? task.clientName : null) ?? (watchedClient === clientId ? presetClient.data?.name : null) ?? null;
   const hasOrder = Boolean(task ? task.orderId : orderId);
+  const taskBranches = useBranches(watchedClient || null, open && !hasOrder);
   const workStart = settings.data?.work.workStart ?? '10:00';
   const workEnd = settings.data?.work.workEnd ?? '19:00';
 
@@ -193,6 +199,7 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
                   size="sm"
                   onClick={() => {
                     form.setValue('clientId', null, { shouldDirty: true });
+                    form.setValue('branchId', null);
                     setPickedName(null);
                   }}
                 >
@@ -202,6 +209,21 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
             </div>
           </Field>
         )}
+        {!hasOrder && !lockedAssignees && watchedClient && taskBranches.data?.length ? (
+          <Field label="Филиал" optional hint="Если задача для одного из филиалов">
+            <Select
+              value={watchedBranch ?? ''}
+              onChange={(e) => form.setValue('branchId', e.target.value ? Number(e.target.value) : null, { shouldDirty: true })}
+            >
+              <option value="">Без филиала</option>
+              {taskBranches.data.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : null}
         <Field label="Вид задачи" optional hint="Если не выбрать, подберётся сам: техника, выезд или общая">
           <Select {...form.register('kindId')}>
             <option value="">Подобрать сам</option>
@@ -331,6 +353,7 @@ export function TaskFormSheet({ open, onClose, task, orderId, clientId, presetTi
         title="Какая организация"
         onPick={(c) => {
           form.setValue('clientId', c.id, { shouldDirty: true });
+          form.setValue('branchId', null);
           setPickedName(c.name);
           setPicking(false);
         }}

@@ -76,6 +76,8 @@ export interface Client extends ClientBrief {
   createdAt: string;
   ordersCount?: number;
   activeCount?: number;
+  /** Филиалы: приходят в поиске клиентов, чтобы выбрать сразу филиал. */
+  branches?: { id: number; name: string }[];
 }
 
 export interface Device {
@@ -370,7 +372,9 @@ export interface TaskListItem {
   /** Техника из заявки, к которой относится задача: «Принтеры/МФУ HP LaserJet P1102». */
   deviceTitle: string | null;
   clientId: number | null;
+  /** «Организация, Филиал», если у задачи есть филиал. */
   clientName: string | null;
+  branchId: number | null;
   startAt: string;
   dueAt: string;
   deadlineAt: string | null;

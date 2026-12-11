@@ -72,6 +72,7 @@ export default function ClientPage() {
   const branches = useBranches(id, c?.kind === 'legal');
   const [branchForm, setBranchForm] = useState<{ open: boolean; branch: Branch | null }>({ open: false, branch: null });
   const [branchFilter, setBranchFilter] = useState('');
+  const [branchTask, setBranchTask] = useState<Branch | null>(null);
   const [makingBranch, setMakingBranch] = useState(false);
   const [contactForm, setContactForm] = useState<{ open: boolean; contact: Contact | null }>({ open: false, contact: null });
   useDocumentTitle(c?.name ?? 'Клиент');
@@ -305,6 +306,12 @@ export default function ClientPage() {
                     <ButtonLink to={`/orders?view=list&branch=${b.id}`} variant="ghost" size="sm">
                       Заявки: {b.ordersCount}
                     </ButtonLink>
+                    <ButtonLink to={`/intake?client=${c.id}&branch=${b.id}`} variant="secondary" size="sm">
+                      Принять технику
+                    </ButtonLink>
+                    <Button variant="secondary" size="sm" onClick={() => setBranchTask(b)}>
+                      Поставить задачу
+                    </Button>
                     {can('clients.edit') && (
                       <>
                         <Button variant="ghost" size="sm" onClick={() => setBranchForm({ open: true, branch: b })}>
@@ -526,6 +533,13 @@ export default function ClientPage() {
       <ClientFormSheet open={editing} onClose={() => setEditing(false)} client={c} />
       <DeviceJournalSheet device={c.devices.find((d) => d.id === journalFor) ?? null} onClose={() => setJournalFor(null)} />
       <RefillSheet clientId={c.id} open={refillOpen} onClose={() => setRefillOpen(false)} />
+      <TaskFormSheet
+        open={Boolean(branchTask)}
+        onClose={() => setBranchTask(null)}
+        clientId={c.id}
+        branchId={branchTask?.id}
+        presetTitle={branchTask ? `${c.name}, ${branchTask.name}: ` : undefined}
+      />
       <BranchFormSheet open={branchForm.open} clientId={c.id} branch={branchForm.branch} onClose={() => setBranchForm({ open: false, branch: null })} />
       <ContactFormSheet
         open={contactForm.open}

@@ -30,7 +30,7 @@ describe('филиалы контрагента', () => {
     const add = await admin.post(`/api/clients/${org}/branches`, { name: 'Тюмень', address: 'ул. Мира 1', contactPerson: 'Иван', phone: '+79001112233' });
     expect(add.status).toBe(201);
     expect((await admin.post(`/api/clients/${org}/branches`, { name: 'тюмень' })).status).toBe(409);
-    const foreign = (await admin.post(`/api/clients/${other}/branches`, { name: 'Омск' })).body.id;
+    const foreign = (await admin.post(`/api/clients/${other}/branches`, { name: 'Тобольск-юг' })).body.id;
 
     // чужой филиал в заявку не попадает
     expect((await intake(admin, org, users.isakov, { branchId: foreign })).status).toBe(400);
@@ -53,7 +53,7 @@ describe('филиалы контрагента', () => {
     // инженер читает список, но не правит
     const eng = await loginAs('kataev');
     expect((await eng.get(`/api/clients/${org}/branches`)).status).toBe(200);
-    expect((await eng.post(`/api/clients/${org}/branches`, { name: 'Омск' })).status).toBe(403);
+    expect((await eng.post(`/api/clients/${org}/branches`, { name: 'Тобольск-юг' })).status).toBe(403);
   });
 
   it('«сделать филиалом»: предпросмотр ничего не меняет, применение переносит заявки с филиалом', async () => {
@@ -81,5 +81,27 @@ describe('филиалы контрагента', () => {
     expect((await admin.post(`/api/clients/${dup2}/make-branch`, { targetId: main, apply: true })).status).toBe(409);
     const eng = await loginAs('kataev');
     expect((await eng.post(`/api/clients/${dup2}/make-branch`, { targetId: main })).status).toBe(403);
+  });
+
+  it('задача на филиал: название, чужой филиал нельзя; поиск клиентов отдаёт филиалы', async () => {
+    const { users } = await dict();
+    const admin = await loginAs('golenkov');
+    const org = (await mkOrg(admin, 'Ресурс', '7707083894')).body.id;
+    const other = (await mkOrg(admin, 'Иная', '7810000008')).body.id;
+    const br = (await admin.post(`/api/clients/${org}/branches`, { name: 'Салехард-юг' })).body.id;
+    const foreign = (await admin.post(`/api/clients/${other}/branches`, { name: 'Пермь' })).body.id;
+    const base = { title: 'Проверить сеть', assigneeId: users.isakov, startAt: new Date().toISOString(), dueAt: inDays(1) };
+
+    expect((await admin.post('/api/tasks', { ...base, clientId: org, branchId: foreign })).status).toBe(400);
+    const t = await admin.post('/api/tasks', { ...base, clientId: org, branchId: br });
+    expect(t.status).toBe(201);
+    const got = (await admin.get(`/api/tasks/${t.body.id}`)).body;
+    expect(got.clientName).toBe('Ресурс, Салехард-юг');
+    expect(got.branchId).toBe(br);
+
+    // поиск по названию филиала находит организацию и отдаёт её филиалы
+    const found = (await admin.get('/api/clients?q=салехард-юг')).body.items;
+    expect(found.map((c: any) => c.id)).toEqual([org]);
+    expect(found[0].branches).toEqual([{ id: br, name: 'Салехард-юг' }]);
   });
 });

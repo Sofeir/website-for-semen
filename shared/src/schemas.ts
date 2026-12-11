@@ -401,6 +401,8 @@ export const taskSchema = z
     watcherIds: z.array(id).max(50).optional(),
     orderId: optionalId,
     clientId: optionalId,
+    /** Филиал организации (только для задачи без заявки). */
+    branchId: optionalId,
     startAt: isoDate,
     /** Крайний срок задачи. Прежнее отдельное поле «крайний срок» убрано: срок теперь один. */
     dueAt: isoDate,
