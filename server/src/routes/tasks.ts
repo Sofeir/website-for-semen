@@ -223,6 +223,7 @@ tasksRouter.put(
       if (t.stage_id) throw new HttpError(400, 'Это задача этапа заявки: передайте задачу или смените ответственного в самой заявке');
     }
     if (owner && input.clientId && !(await one('SELECT 1 FROM clients WHERE id = $1', [input.clientId]))) throw new HttpError(400, 'Организация не найдена');
+    if (owner && input.branchId && !(await one('SELECT 1 FROM client_branches WHERE id = $1 AND client_id = $2', [input.branchId, input.clientId ?? 0]))) throw new HttpError(400, 'Этот филиал не из выбранной организации');
     const due = await normalizeDue(pool, input.dueAt);
     // Крайний срок: пока задача не просрочена, его двигает любой сотрудник (продление — с причиной); просроченной — только директор.
     const dueChanged = Math.abs(due.getTime() - t.due_at.getTime()) > 60_000;
@@ -240,9 +241,9 @@ tasksRouter.put(
     await tx(async (db) => {
       await db.query(
         `UPDATE tasks SET title = $2, description = $3, start_at = $4, due_at = $5,
-                kind_id = COALESCE($6, kind_id), client_id = CASE WHEN $8 AND order_id IS NULL THEN $9 ELSE client_id END, was_overdue = CASE WHEN $7 THEN false ELSE was_overdue OR due_at < now() END,
+                kind_id = COALESCE($6, kind_id), client_id = CASE WHEN $8 AND order_id IS NULL THEN $9 ELSE client_id END, branch_id = CASE WHEN $8 AND order_id IS NULL THEN $10 ELSE branch_id END, was_overdue = CASE WHEN $7 THEN false ELSE was_overdue OR due_at < now() END,
                 ${dueChanged ? `${remindReset()}, ${CLEAR_CONFIRM},` : ''} updated_at = now() WHERE id = $1`,
-        [id, input.title, input.description, input.startAt, dueChanged ? due : t.due_at, owner ? (input.kindId ?? null) : null, confirms && dueChanged, owner && 'clientId' in (req.body ?? {}), input.clientId ?? null],
+        [id, input.title, input.description, input.startAt, dueChanged ? due : t.due_at, owner ? (input.kindId ?? null) : null, confirms && dueChanged, owner && 'clientId' in (req.body ?? {}), input.clientId ?? null, input.branchId ?? null],
       );
       if (dueChanged && due.getTime() > Date.now()) await settleOverdueNotices(db, [id]);
       if (dueChanged && t.stage_id && t.order_id && t.status === 'open') {

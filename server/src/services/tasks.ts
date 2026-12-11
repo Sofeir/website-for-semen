@@ -114,13 +114,15 @@ export async function createTask(
   if (!ids.length) throw new HttpError(400, 'Выберите ответственного');
   const people: { id: number; full_name: string }[] = [];
   for (const userId of ids) people.push(await assertActiveUser(db, userId));
+  if (input.branchId && !input.orderId && !(await one('SELECT 1 FROM client_branches WHERE id = $1 AND client_id = $2', [input.branchId, input.clientId ?? 0], db)))
+    throw new HttpError(400, 'Этот филиал не из выбранной организации');
   const due = await normalizeDue(db, input.dueAt);
   const watcherIds = [...new Set(input.watcherIds ?? [])].filter((w) => !ids.includes(w));
   for (const w of watcherIds) await assertActiveUser(db, w);
   const row = await one<{ id: number }>(
-    `INSERT INTO tasks (title, description, creator_id, assignee_id, order_id, client_id, stage_id, start_at, due_at, is_visit, kind_id, visit_mode)
+    `INSERT INTO tasks (title, description, creator_id, assignee_id, order_id, client_id, stage_id, start_at, due_at, is_visit, kind_id, visit_mode, branch_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::timestamptz, $10,
-             COALESCE($11, (SELECT id FROM task_kinds WHERE code = $12)), $13) RETURNING id`,
+             COALESCE($11, (SELECT id FROM task_kinds WHERE code = $12)), $13, $14) RETURNING id`,
     [
       input.title,
       input.description ?? null,
@@ -135,6 +137,7 @@ export async function createTask(
       input.kindId ?? null,
       input.visit ? 'visit' : input.orderId ? 'device' : 'general',
       input.visit ? (input.visitMode ?? 'onsite') : 'onsite',
+      input.orderId ? null : (input.branchId ?? null),
     ],
     db,
   );

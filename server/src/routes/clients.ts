@@ -52,6 +52,7 @@ clientsRouter.get(
       // Сотрудники организации и техника клиента: по ФИО, серийному и своему номеру
       parts.push(
         `EXISTS (SELECT 1 FROM client_contacts cc WHERE cc.client_id = c.id AND cc.full_name ILIKE ${like})`,
+        `EXISTS (SELECT 1 FROM client_branches br WHERE br.client_id = c.id AND br.name ILIKE ${like})`,
         `EXISTS (SELECT 1 FROM devices dv WHERE dv.client_id = c.id AND (dv.serial ILIKE ${like} OR dv.inventory_no ILIKE ${like}))`,
       );
       if (digits.length >= 3) {
@@ -67,6 +68,7 @@ clientsRouter.get(
       `SELECT ${CLIENT_FIELDS},
               (SELECT count(*) FROM orders o WHERE o.client_id = c.id) AS "ordersCount",
               (SELECT count(*) FROM orders o JOIN stages s ON s.id = o.stage_id WHERE o.client_id = c.id AND NOT s.is_final) AS "activeCount",
+              (SELECT coalesce(json_agg(json_build_object('id', br.id, 'name', br.name) ORDER BY br.name), '[]'::json) FROM client_branches br WHERE br.client_id = c.id) AS branches,
               count(*) OVER () AS total
          FROM clients c ${whereSql}
         ORDER BY c.updated_at DESC, c.id DESC

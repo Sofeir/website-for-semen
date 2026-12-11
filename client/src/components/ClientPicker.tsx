@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Building2, Phone, Search, UserPlus, UserRound, X } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { Building2, GitBranch, Phone, Search, UserPlus, UserRound, X } from 'lucide-react';
 import { formatPhone, type Client, type ClientKind, type ContactHit } from '@sd/shared';
 import { api } from '@/api/http';
 import { useClients, useContactSearch } from '@/api/queries';
@@ -22,7 +22,8 @@ export function ClientPicker({
 }: {
   kind: ClientKind;
   selected: Client | null;
-  onSelect: (c: Client | null) => void;
+  /** Второй аргумент: выбран филиал организации. */
+  onSelect: (c: Client | null, branchId?: number) => void;
   onCreateNew: (prefill: { name?: string; phone?: string; inn?: string }) => void;
   invalid?: boolean;
 }) {
@@ -88,21 +89,34 @@ export function ClientPicker({
         <div className={s.results}>
           {clients.isFetching && !items.length && <p className={s.hint}>Ищем…</p>}
           {items.map((c) => (
-            <button key={c.id} type="button" className={s.item} onClick={() => onSelect(c)}>
-              <span className={s.icon}>{c.kind === 'legal' ? <Building2 aria-hidden /> : <UserRound aria-hidden />}</span>
-              <span className={s.selMain}>
-                <b>{c.name}</b>
-                <span>
-                  {c.phone && (
-                    <>
-                      <Phone size={12} aria-hidden /> {formatPhone(c.phone)}
-                    </>
-                  )}
-                  {c.inn && ` ИНН ${c.inn}`}
-                  {c.ordersCount ? `, заявок: ${c.ordersCount}` : ''}
+            <Fragment key={c.id}>
+              <button type="button" className={s.item} onClick={() => onSelect(c)}>
+                <span className={s.icon}>{c.kind === 'legal' ? <Building2 aria-hidden /> : <UserRound aria-hidden />}</span>
+                <span className={s.selMain}>
+                  <b>{c.name}</b>
+                  <span>
+                    {c.phone && (
+                      <>
+                        <Phone size={12} aria-hidden /> {formatPhone(c.phone)}
+                      </>
+                    )}
+                    {c.inn && ` ИНН ${c.inn}`}
+                    {c.ordersCount ? `, заявок: ${c.ordersCount}` : ''}
+                  </span>
                 </span>
-              </span>
-            </button>
+              </button>
+              {c.branches?.map((b) => (
+                <button key={`b${b.id}`} type="button" className={s.item} style={{ paddingLeft: 'var(--s-8)' }} onClick={() => onSelect(c, b.id)}>
+                  <span className={s.icon}>
+                    <GitBranch aria-hidden />
+                  </span>
+                  <span className={s.selMain}>
+                    <b>{c.name}, {b.name}</b>
+                    <span>Филиал</span>
+                  </span>
+                </button>
+              ))}
+            </Fragment>
           ))}
           {kind === 'person' &&
             (people.data ?? [])

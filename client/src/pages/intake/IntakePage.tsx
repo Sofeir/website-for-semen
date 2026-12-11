@@ -122,6 +122,7 @@ export default function IntakePage() {
     setValue('clientKind', k);
     setClient(preset.data);
     setValue('clientId', preset.data.id);
+    setValue('branchId', Number(params.get('branch')) || null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset.data]);
 
@@ -162,12 +163,12 @@ export default function IntakePage() {
     if (!c) setUserContact(null);
   };
 
-  const selectClient = (c: Client | null) => {
+  const selectClient = (c: Client | null, branchId?: number) => {
     setClient(c);
     pickContact(null);
     setValue('clientId', c?.id ?? null, { shouldValidate: formState.isSubmitted });
     setValue('newClient', null);
-    setValue('branchId', null);
+    setValue('branchId', branchId ?? null);
   };
 
   const startNew = (prefill: { name?: string; phone?: string; inn?: string }) => {
@@ -282,6 +283,7 @@ export default function IntakePage() {
 
   const watchedDevices = useWatch({ control, name: 'devices' });
   const responsibleId = useWatch({ control, name: 'responsibleId' });
+  const branchId = useWatch({ control, name: 'branchId' });
   const newClient = useWatch({ control, name: 'newClient' });
   const summaryClient = client?.name || (mode === 'new' ? newClient?.name : '') || '';
   // Картриджи сразу идут в работу (заправка), без диагностики
@@ -335,6 +337,21 @@ export default function IntakePage() {
                   invalid={Boolean(clientError)}
                 />
                 {clientError && <p className={s.error}>{clientError}</p>}
+                {client && branches.data?.length ? (
+                  <Field label="Филиал" optional hint="Если техника от одного из филиалов. Без выбора заявка идёт на организацию">
+                    <Select
+                      value={branchId ?? ''}
+                      onChange={(e) => setValue('branchId', e.target.value ? Number(e.target.value) : null)}
+                    >
+                      <option value="">Без филиала</option>
+                      {branches.data.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          {b.name}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                ) : null}
               </>
             ) : (
               <div className="stack">
@@ -483,18 +500,7 @@ export default function IntakePage() {
                         ))}
                     </div>
                   </Field>
-                  {branches.data?.length ? (
-                    <Field label="Филиал" optional hint="Если заявка от одного из филиалов">
-                      <Select {...register('branchId', { setValueAs: (v) => (v ? Number(v) : null) })}>
-                        <option value="">Без филиала</option>
-                        {branches.data.map((b) => (
-                          <option key={b.id} value={b.id}>
-                            {b.name}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                  ) : (
+                  {!branches.data?.length && (
                     <Field label="Филиал" optional hint="Если у организации несколько филиалов">
                       <Input {...register('branch')} placeholder="Например: Красноуральск" />
                     </Field>
