@@ -50,10 +50,17 @@ describe('филиалы контрагента', () => {
     expect((await admin.del(`/api/branches/${add.body.id}`)).status).toBe(200);
     expect((await admin.get(`/api/orders?client=${org}`)).body.map((o: any) => o.clientName)).toEqual(['Логист Авто', 'Логист Авто']);
 
-    // инженер читает список, но не правит
+    // инженер (и ведущий инженер) ведёт филиалы сам: добавляет, правит, удаляет
     const eng = await loginAs('kataev');
     expect((await eng.get(`/api/clients/${org}/branches`)).status).toBe(200);
-    expect((await eng.post(`/api/clients/${org}/branches`, { name: 'Тобольск-юг' })).status).toBe(403);
+    const mine = await eng.post(`/api/clients/${org}/branches`, { name: 'Тобольск-юг' });
+    expect(mine.status).toBe(201);
+    expect((await eng.put(`/api/branches/${mine.body.id}`, { name: 'Тобольск-север' })).status).toBe(200);
+    expect((await eng.del(`/api/branches/${mine.body.id}`)).status).toBe(200);
+    const lead = await loginAs('isakov');
+    expect((await lead.post(`/api/clients/${org}/branches`, { name: 'Курган' })).status).toBe(201);
+    // слить дубль в филиал по-прежнему может только руководитель
+    expect((await eng.post(`/api/clients/${other}/make-branch`, { targetId: org })).status).toBe(403);
   });
 
   it('«сделать филиалом»: предпросмотр ничего не меняет, применение переносит заявки с филиалом', async () => {

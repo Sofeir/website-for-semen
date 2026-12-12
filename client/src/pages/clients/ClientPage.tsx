@@ -166,7 +166,7 @@ export default function ClientPage() {
     { value: 'docs', label: 'Документы', count: c.documents.length + c.attachments.length },
     { value: 'tasks', label: 'Задачи', count: c.tasks.filter((t) => t.status === 'open').length },
   ];
-  if (legal && (branches.data?.length || can('clients.edit'))) tabs.splice(2, 0, { value: 'branches', label: 'Филиалы', count: branches.data?.length });
+  if (legal && (branches.data?.length || can('clients.fleet'))) tabs.splice(2, 0, { value: 'branches', label: 'Филиалы', count: branches.data?.length });
   if (legal && can('clients.edit')) tabs.splice(3, 0, { value: 'people', label: 'Сотрудники', count: people.data?.length });
   if (legal) tabs.push({ value: 'fleet', label: 'Парк техники', count: totals.pc + totals.mfu });
   tabs.push({ value: 'service', label: 'Выезд', count: c.devices.filter((d) => inspectionKindOf(d.deviceType)).length });
@@ -290,7 +290,7 @@ export default function ClientPage() {
       {tab === 'branches' && legal && (
         <Card>
           <CardHead title="Филиалы" count={branches.data?.length}>
-            {can('clients.edit') && (
+            {can('clients.fleet') && (
               <Button variant="secondary" size="sm" icon={<Plus size={16} aria-hidden />} onClick={() => setBranchForm({ open: true, branch: null })}>
                 Добавить
               </Button>
@@ -312,7 +312,7 @@ export default function ClientPage() {
                     <Button variant="secondary" size="sm" onClick={() => setBranchTask(b)}>
                       Поставить задачу
                     </Button>
-                    {can('clients.edit') && (
+                    {can('clients.fleet') && (
                       <>
                         <Button variant="ghost" size="sm" onClick={() => setBranchForm({ open: true, branch: b })}>
                           Изменить
