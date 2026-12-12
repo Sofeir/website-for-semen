@@ -24,7 +24,7 @@ branchesRouter.get(
 
 branchesRouter.post(
   '/clients/:id/branches',
-  requirePermission('clients.edit'),
+  requirePermission('clients.fleet'),
   h(async (req, res) => {
     const clientId = intParam(req.params.id);
     const input = parse(branchSchema, req.body);
@@ -46,7 +46,7 @@ branchesRouter.post(
 
 branchesRouter.put(
   '/branches/:id',
-  requirePermission('clients.edit'),
+  requirePermission('clients.fleet'),
   h(async (req, res) => {
     const id = intParam(req.params.id);
     const input = parse(branchSchema, req.body);
@@ -67,7 +67,7 @@ branchesRouter.put(
 /** Заявки удалённого филиала остаются у контрагента без филиала. */
 branchesRouter.delete(
   '/branches/:id',
-  requirePermission('clients.edit'),
+  requirePermission('clients.fleet'),
   h(async (req, res) => {
     const r = await pool.query('DELETE FROM client_branches WHERE id = $1', [intParam(req.params.id)]);
     if (!r.rowCount) throw new HttpError(404, 'Филиал не найден');
