@@ -35,7 +35,7 @@ describe('паспорт техники: тип, марка, модель', () =
     expect((await s.put(`/api/devices/${id}`, { ...body, deviceTypeId: 999999 })).status).toBe(400);
   });
 
-  it('после правки паспорта техника остаётся на своём месте в списке клиента', async () => {
+  it('правленая техника поднимается в списке клиента на первое место', async () => {
     const { laptop } = await dict();
     const s = await loginAs('golenkov');
     const org = (await s.post('/api/clients', { kind: 'legal', name: 'Порядок', phone: '+79000000102', inn: '7810000007' })).body.id;
@@ -43,9 +43,12 @@ describe('паспорт техники: тип, марка, модель', () =
     const ids = (await pool.query(`INSERT INTO devices (client_id, device_type_id, model_text) SELECT $1, $2, 'М' || g FROM generate_series(1, 4) g RETURNING id`, [org, laptop])).rows.map((r) => r.id);
     const order = async () => (await s.get(`/api/clients/${org}`)).body.devices.map((d: any) => d.id);
     const before = await order();
-    for (const id of ids) {
-      expect((await s.put(`/api/devices/${id}`, { inventoryNo: `ПК-${id}`, location: 'Каб. 1', serial: `S${id}` })).status).toBe(200);
-      expect(await order()).toEqual(before);
+    expect(before).toEqual([...ids].sort((a, b) => b - a));
+    for (const id of [ids[1], ids[3], ids[1]]) {
+      expect((await s.put(`/api/devices/${id}`, { inventoryNo: `ПК-${id}-${Math.random()}`, location: 'Каб. 1', serial: null })).status).toBe(200);
+      expect((await order())[0]).toBe(id);
     }
+    // без правок остальные сохраняют порядок
+    expect((await order()).slice(1)).toEqual([ids[3], ids[2], ids[0]]);
   });
 });
