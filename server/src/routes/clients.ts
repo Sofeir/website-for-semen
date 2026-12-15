@@ -90,7 +90,7 @@ clientsRouter.get(
     const mine = seeAll ? '' : `AND ${orderAccess('o', '$2')}`;
     const args = seeAll ? [id] : [id, req.user!.id];
     const [devices, orders, tasks, receipts, acts, attachments, fleet] = await Promise.all([
-      many(`${DEVICE_SELECT} WHERE d.client_id = $1 ORDER BY d.created_at DESC`, [id]),
+      many(`${DEVICE_SELECT} WHERE d.client_id = $1 ORDER BY d.created_at DESC, d.id DESC`, [id]),
       many(
         `${ORDER_SELECT} WHERE o.client_id = $1 ${seeAll ? '' : `AND ${orderAccess('o', '$2')}`} ORDER BY o.created_at DESC`,
         seeAll ? [id] : [id, req.user!.id],
@@ -151,7 +151,7 @@ clientsRouter.get(
   '/clients/:id/devices',
   h(async (req, res) => {
     const id = intParam(req.params.id);
-    res.json(await many(`${DEVICE_SELECT} WHERE d.client_id = $1 ORDER BY d.created_at DESC`, [id]));
+    res.json(await many(`${DEVICE_SELECT} WHERE d.client_id = $1 ORDER BY d.created_at DESC, d.id DESC`, [id]));
   }),
 );
 
