@@ -181,7 +181,7 @@ export default function ClientPage() {
               </span>
               <span>
                 <Button variant="ghost" size="sm" onClick={() => setJournalFor(d.id)}>
-                  Журнал и паспорт
+                  Паспорт и журнал
                 </Button>
               </span>
             </li>
