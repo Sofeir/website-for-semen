@@ -46,7 +46,7 @@ import { useToast } from '@/ui/Toast';
 import s from './ClientPage.module.css';
 import { DocLink } from '@/components/FileViewer';
 
-type Tab = 'orders' | 'devices' | 'branches' | 'people' | 'docs' | 'tasks' | 'fleet' | 'service';
+type Tab = 'orders' | 'devices' | 'cartridges' | 'branches' | 'people' | 'docs' | 'tasks' | 'fleet' | 'service';
 
 export default function ClientPage() {
   const id = Number(useParams().id);
@@ -160,14 +160,47 @@ export default function ClientPage() {
     }
   };
 
+  // Картриджи копятся десятками и тонут среди техники: у них своя вкладка.
+  const cartridges = c.devices.filter((d) => d.deviceType === 'Картридж');
+  const equipment = c.devices.filter((d) => d.deviceType !== 'Картридж');
+  const deviceList = (list: typeof c.devices, empty: string) =>
+    list.length ? (
+      <ul className={s.devices}>
+        {list.map((d) => {
+          const orders = c.orders.filter((o) => o.deviceTitle === d.title);
+          return (
+            <li key={d.id} className={s.device}>
+              <b>
+                {d.inventoryNo ? `${d.inventoryNo}: ` : ''}
+                {d.title}
+              </b>
+              <span>
+                {d.serial ? `S/N ${d.serial}` : 'серийный номер не указан'}
+                {d.location ? `, ${d.location}` : ''}
+                {orders.length ? `, обращений: ${orders.length}` : ''}
+              </span>
+              <span>
+                <Button variant="ghost" size="sm" onClick={() => setJournalFor(d.id)}>
+                  Журнал и паспорт
+                </Button>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    ) : (
+      <EmptyState icon={<FileText />} title={empty} />
+    );
+
   const tabs: { value: Tab; label: string; count?: number }[] = [
     { value: 'orders', label: 'Заявки', count: c.orders.length },
-    { value: 'devices', label: 'Техника', count: c.devices.length },
+    { value: 'devices', label: 'Техника', count: equipment.length },
+    { value: 'cartridges', label: 'Картриджи', count: cartridges.length },
     { value: 'docs', label: 'Документы', count: c.documents.length + c.attachments.length },
     { value: 'tasks', label: 'Задачи', count: c.tasks.filter((t) => t.status === 'open').length },
   ];
-  if (legal && (branches.data?.length || can('clients.fleet'))) tabs.splice(2, 0, { value: 'branches', label: 'Филиалы', count: branches.data?.length });
-  if (legal && can('clients.edit')) tabs.splice(3, 0, { value: 'people', label: 'Сотрудники', count: people.data?.length });
+  if (legal && (branches.data?.length || can('clients.fleet'))) tabs.splice(3, 0, { value: 'branches', label: 'Филиалы', count: branches.data?.length });
+  if (legal && can('clients.edit')) tabs.splice(4, 0, { value: 'people', label: 'Сотрудники', count: people.data?.length });
   if (legal) tabs.push({ value: 'fleet', label: 'Парк техники', count: totals.pc + totals.mfu });
   tabs.push({ value: 'service', label: 'Выезд', count: c.devices.filter((d) => inspectionKindOf(d.deviceType)).length });
 
@@ -382,38 +415,19 @@ export default function ClientPage() {
 
       {tab === 'devices' && (
         <Card>
-          <CardHead title="Техника" count={c.devices.length}>
+          <CardHead title="Техника" count={equipment.length} />
+          {deviceList(equipment, 'Техники нет')}
+        </Card>
+      )}
+
+      {tab === 'cartridges' && (
+        <Card>
+          <CardHead title="Картриджи" count={cartridges.length}>
             <Button variant="secondary" size="sm" onClick={() => setRefillOpen(true)}>
               Заправка картриджей
             </Button>
           </CardHead>
-          {c.devices.length ? (
-            <ul className={s.devices}>
-              {c.devices.map((d) => {
-                const orders = c.orders.filter((o) => o.deviceTitle === d.title);
-                return (
-                  <li key={d.id} className={s.device}>
-                    <b>
-                      {d.inventoryNo ? `${d.inventoryNo}: ` : ''}
-                      {d.title}
-                    </b>
-                    <span>
-                      {d.serial ? `S/N ${d.serial}` : 'серийный номер не указан'}
-                      {d.location ? `, ${d.location}` : ''}
-                      {orders.length ? `, обращений: ${orders.length}` : ''}
-                    </span>
-                    <span>
-                      <Button variant="ghost" size="sm" onClick={() => setJournalFor(d.id)}>
-                        Журнал и паспорт
-                      </Button>
-                    </span>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : (
-            <EmptyState icon={<FileText />} title="Техники нет" />
-          )}
+          {deviceList(cartridges, 'Картриджей нет')}
         </Card>
       )}
 

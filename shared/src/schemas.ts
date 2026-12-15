@@ -220,6 +220,10 @@ export const deviceInfoSchema = z.object({
   serial: optionalText(100),
   /** Системный блок или ноутбук, в состав рабочего места которого входит эта техника. */
   parentId: optionalId,
+  /** Тип, марка и модель. Не переданы — не меняются; марка и модель вписываются текстом, совпавшие со справочником берутся из него. */
+  deviceTypeId: optionalId,
+  brand: z.string().trim().max(100).optional(),
+  model: z.string().trim().max(150).optional(),
 });
 export type DeviceInfoInput = z.infer<typeof deviceInfoSchema>;
 

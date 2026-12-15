@@ -77,9 +77,36 @@ equipmentRouter.put(
       if (parent.client_id !== own.client_id) throw new HttpError(400, 'Рабочее место собирается из техники одного клиента');
       if (parent.parent_id) throw new HttpError(400, 'Комплектующее нельзя сделать основной техникой другого комплектующего');
     }
+    const cur = await one<{ type: number; brandId: number | null; brand: string | null; modelId: number | null; model: string | null }>(
+      `SELECT d.device_type_id AS type, d.brand_id AS "brandId", coalesce(b.name, d.brand_text) AS brand,
+              d.model_id AS "modelId", coalesce(m.name, d.model_text) AS model
+         FROM devices d LEFT JOIN brands b ON b.id = d.brand_id LEFT JOIN models m ON m.id = d.model_id WHERE d.id = $1`,
+      [id],
+    );
+    if (!cur) throw new HttpError(404, 'Техника не найдена');
+    let { brandId, modelId } = cur;
+    let brandText: string | null = null;
+    let modelText: string | null = null;
+    const typeId = input.deviceTypeId ?? cur.type;
+    if (!(await one('SELECT 1 FROM device_types WHERE id = $1', [typeId]))) throw new HttpError(400, 'Такого типа техники нет');
+    // Другой тип или новая марка: ссылки на справочник пересчитываем по названию, иначе марка остаётся от старого типа.
+    const brand = input.brand !== undefined ? input.brand : typeId !== cur.type ? cur.brand ?? '' : undefined;
+    if (brand !== undefined) {
+      const b = brand ? await one<{ id: number }>('SELECT id FROM brands WHERE device_type_id = $1 AND lower(name) = lower($2)', [typeId, brand]) : null;
+      brandId = b?.id ?? null;
+      brandText = b || !brand ? null : brand;
+      modelId = null;
+    } else brandText = brandId ? null : cur.brand;
+    const model = input.model !== undefined ? input.model : brand !== undefined ? cur.model ?? '' : undefined;
+    if (model !== undefined) {
+      const m = model && brandId ? await one<{ id: number }>('SELECT id FROM models WHERE brand_id = $1 AND lower(name) = lower($2)', [brandId, model]) : null;
+      modelId = m?.id ?? null;
+      modelText = m || !model ? null : model;
+    } else modelText = modelId ? null : cur.model;
     const r = await pool.query(
-      'UPDATE devices SET inventory_no = $2, location = $3, serial = $4, parent_id = $5 WHERE id = $1',
-      [id, input.inventoryNo, input.location, input.serial, input.parentId ?? null],
+      `UPDATE devices SET inventory_no = $2, location = $3, serial = $4, parent_id = $5,
+              device_type_id = $6, brand_id = $7, brand_text = $8, model_id = $9, model_text = $10 WHERE id = $1`,
+      [id, input.inventoryNo, input.location, input.serial, input.parentId ?? null, typeId, brandId, brandText, modelId, modelText],
     );
     if (!r.rowCount) throw new HttpError(404, 'Техника не найдена');
     broadcast('changed', { scopes: ['clients', 'orders'] });
