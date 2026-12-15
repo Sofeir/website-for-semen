@@ -19,6 +19,9 @@ import { DeviceUser } from './DeviceUser';
 type DeviceLite = Pick<Device, 'id' | 'clientId' | 'title' | 'serial' | 'inventoryNo' | 'location'> & {
   parentId?: number | null;
   deviceType?: string;
+  deviceTypeId?: number;
+  brand?: string | null;
+  model?: string | null;
 };
 
 /** Рабочее место собирается вокруг системного блока или ноутбука. */
@@ -68,6 +71,9 @@ export function DeviceJournalSheet({
   const inv = useInvalidate();
   const toast = useToast();
   const { can } = useAuth();
+  const [typeId, setTypeId] = useState('');
+  const [brand, setBrand] = useState('');
+  const [model, setModel] = useState('');
   const [inventoryNo, setInventoryNo] = useState('');
   const [location, setLocation] = useState('');
   const [serial, setSerial] = useState('');
@@ -102,6 +108,9 @@ export function DeviceJournalSheet({
 
   useEffect(() => {
     if (!device) return;
+    setTypeId(device.deviceTypeId ? String(device.deviceTypeId) : '');
+    setBrand(device.brand ?? '');
+    setModel(device.model ?? '');
     setInventoryNo(device.inventoryNo ?? '');
     setLocation(device.location ?? '');
     setSerial(device.serial ?? '');
@@ -117,7 +126,16 @@ export function DeviceJournalSheet({
   const saveInfo = async () => {
     setError('');
     try {
-      await api.put(`/devices/${device!.id}`, { inventoryNo, location, serial, parentId: device!.parentId ?? null });
+      await api.put(`/devices/${device!.id}`, {
+        inventoryNo,
+        location,
+        serial,
+        parentId: device!.parentId ?? null,
+        deviceTypeId: typeId ? Number(typeId) : null,
+        // Не тронутые марка и модель не отправляем: иначе потеряется связь со справочником.
+        ...(brand.trim() !== (device!.brand ?? '') && { brand: brand.trim() }),
+        ...(model.trim() !== (device!.model ?? '') && { model: model.trim() }),
+      });
       refresh();
       toast.success('Данные техники сохранены');
     } catch (e) {
@@ -230,6 +248,25 @@ export function DeviceJournalSheet({
           <section className="stack" aria-label="Паспорт техники">
             <h3 className={s.h}>Паспорт</h3>
             <div className={formStyles.grid2}>
+              {device.deviceTypeId && (
+                <Field label="Тип техники" className={formStyles.span2}>
+                  <Select value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+                    {(dict.data?.deviceTypes ?? [])
+                      .filter((t) => t.isActive || String(t.id) === typeId)
+                      .map((t) => (
+                        <option key={t.id} value={t.id}>
+                          {t.name}
+                        </option>
+                      ))}
+                  </Select>
+                </Field>
+              )}
+              <Field label="Марка" optional>
+                <Input value={brand} onChange={(e) => setBrand(e.target.value)} maxLength={100} />
+              </Field>
+              <Field label="Модель" optional>
+                <Input value={model} onChange={(e) => setModel(e.target.value)} maxLength={150} />
+              </Field>
               <Field label="Номер" optional hint="Своя нумерация предприятия, например ПК-054">
                 <Input value={inventoryNo} onChange={(e) => setInventoryNo(e.target.value)} maxLength={60} />
               </Field>
