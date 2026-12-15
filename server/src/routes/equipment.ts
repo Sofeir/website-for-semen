@@ -105,7 +105,7 @@ equipmentRouter.put(
     } else modelText = modelId ? null : cur.model;
     const r = await pool.query(
       `UPDATE devices SET inventory_no = $2, location = $3, serial = $4, parent_id = $5,
-              device_type_id = $6, brand_id = $7, brand_text = $8, model_id = $9, model_text = $10 WHERE id = $1`,
+              device_type_id = $6, brand_id = $7, brand_text = $8, model_id = $9, model_text = $10, updated_at = now() WHERE id = $1`,
       [id, input.inventoryNo, input.location, input.serial, input.parentId ?? null, typeId, brandId, brandText, modelId, modelText],
     );
     if (!r.rowCount) throw new HttpError(404, 'Техника не найдена');
@@ -146,7 +146,7 @@ equipmentRouter.put(
       );
       if (!ok) throw new HttpError(400, 'Этот человек не из организации-владельца техники');
     }
-    const r = await pool.query('UPDATE devices SET user_contact_id = $2 WHERE id = $1', [id, contactId]);
+    const r = await pool.query('UPDATE devices SET user_contact_id = $2, updated_at = now() WHERE id = $1', [id, contactId]);
     if (!r.rowCount) throw new HttpError(404, 'Техника не найдена');
     broadcast('changed', { scopes: ['clients', 'orders'] });
     res.json({ ok: true });
