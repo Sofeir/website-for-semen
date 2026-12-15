@@ -249,7 +249,7 @@ export default function OrderPage() {
           <Card>
             <CardHead title="Техника">
               <Button variant="ghost" size="sm" onClick={() => setJournalOpen(true)}>
-                Журнал и паспорт
+                Паспорт и журнал
               </Button>
             </CardHead>
             <DescList

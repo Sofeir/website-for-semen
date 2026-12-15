@@ -211,7 +211,7 @@ export function DeviceJournalSheet({
     <Sheet
       open={Boolean(device)}
       onClose={onClose}
-      title="Журнал техники"
+      title="Паспорт и журнал техники"
       subtitle={device?.title}
       full
       width={620}
@@ -219,6 +219,9 @@ export function DeviceJournalSheet({
         <>
           <Button variant="secondary" onClick={onClose}>
             Закрыть
+          </Button>
+          <Button variant="secondary" icon={<Save size={18} aria-hidden />} onClick={saveInfo}>
+            Сохранить паспорт
           </Button>
           <Button icon={<Plus size={18} aria-hidden />} onClick={() => setWorkOpen(true)}>
             Записать работу
@@ -280,11 +283,6 @@ export function DeviceJournalSheet({
             <Field label="Пользователь" optional hint="Кто работает на этой технике. Меняется, когда техника переезжает">
               <DeviceUser deviceId={device.id} clientId={device.clientId} />
             </Field>
-            <div>
-              <Button variant="secondary" icon={<Save size={18} aria-hidden />} onClick={saveInfo}>
-                Сохранить паспорт
-              </Button>
-            </div>
             <Field
               label="Пробег, стр."
               optional
