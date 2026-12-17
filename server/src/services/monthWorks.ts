@@ -13,6 +13,8 @@ export interface MonthWork {
   ops: string[];
   doneAt: Date;
   orderNumber: string | null;
+  /** Марка и модель техники: ремонт и замены в отчёте пишутся как «Kyocera M2135 - ремонт ДЮ». */
+  deviceName?: string | null;
 }
 
 /**
@@ -24,9 +26,13 @@ export interface MonthWork {
 export async function loadMonthWorks(range: { from: Date; to: Date }, clientId?: number): Promise<MonthWork[]> {
   const works = await many<MonthWork>(
     `SELECT w.id, w.client_id AS "clientId", c.name AS "clientName", w.kind, w.title, w.qty, w.amount::float8 AS amount,
-            coalesce(w.ops, '{}') AS ops, w.done_at AS "doneAt", o.number AS "orderNumber"
+            coalesce(w.ops, '{}') AS ops, w.done_at AS "doneAt", o.number AS "orderNumber",
+            CASE WHEN w.kind <> 'refill' THEN nullif(concat_ws(' ', coalesce(b.name, d.brand_text), coalesce(m.name, d.model_text)), '') END AS "deviceName"
        FROM device_works w
        JOIN clients c ON c.id = w.client_id
+       LEFT JOIN devices d ON d.id = w.device_id
+       LEFT JOIN brands b ON b.id = d.brand_id
+       LEFT JOIN models m ON m.id = d.model_id
        LEFT JOIN orders o ON o.id = w.order_id
       WHERE w.done_at >= $1 AND w.done_at < $2 AND ${NOT_MILEAGE_ROW} AND ($3::int IS NULL OR w.client_id = $3)
       ORDER BY lower(c.name), w.done_at, w.id`,
@@ -61,14 +67,18 @@ export async function loadMonthWorks(range: { from: Date; to: Date }, clientId?:
 /** «ТК-1150 - 2 шт»: картриджи всегда с количеством, остальное — когда штук больше одной. Названия операций (refill, chip и т.п.) в выгрузку не попадают. */
 export function workLine(w: Pick<MonthWork, 'kind' | 'title' | 'qty'>): string {
   const qty = w.kind === 'refill' || w.qty > 1 ? ` - ${w.qty} шт` : '';
-  return `${w.title.trim()}${qty}`;
+  const title = w.title.trim();
+  // Ремонт и замена с названием аппарата: «Kyocera M2135 - ремонт ДЮ»; если название уже есть в тексте, не повторяем
+  const dev = (w as MonthWork).deviceName?.trim();
+  const named = dev && !title.toLowerCase().includes(dev.toLowerCase()) ? `${dev} - ${title}` : title;
+  return `${named}${qty}`;
 }
 
 /** Одинаковые работы (то же название) складываются в одну запись с суммарным количеством. */
 export function groupWorks(works: MonthWork[]): MonthWork[] {
   const map = new Map<string, MonthWork>();
   for (const w of works) {
-    const key = [w.kind, w.title.trim().toLowerCase()].join('\u0000');
+    const key = [w.kind, w.title.trim().toLowerCase(), (w.deviceName ?? '').toLowerCase()].join('\u0000');
     const prev = map.get(key);
     if (prev) {
       prev.qty += w.qty;

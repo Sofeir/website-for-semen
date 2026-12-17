@@ -362,6 +362,7 @@ export async function requestTaskClose(db: Db, actor: Actor, id: number, comment
   if (!canTouchTask(actor, t)) throw forbidden();
   if (t.status !== 'open') throw new HttpError(409, 'Задача уже закрыта');
   if (!t.overdue) throw new HttpError(400, 'Задача не просрочена: закройте её сами');
+  if (comment.trim().length < 5) throw new HttpError(400, 'Напишите, почему задача просрочена и что по ней сделано');
   const confirmers = await many<{ id: number }>('SELECT id FROM users WHERE is_active AND confirms_overdue', [], db);
   if (!confirmers.length) throw new HttpError(409, 'Не назначен тот, кто подтверждает закрытие просроченных задач');
   await db.query(`UPDATE tasks SET confirm_kind = 'close', confirm_comment = $2, confirm_by = $3, confirm_at = now(), confirm_due = NULL WHERE id = $1`, [
@@ -377,7 +378,7 @@ export async function requestTaskClose(db: Db, actor: Actor, id: number, comment
     {
       type: 'task_close_request',
       title: `Просят подтвердить закрытие: ${t.title}`,
-      body: [`Просрочена. Исполнитель: ${actor.fullName}.`, comment && `Что сделано: ${comment}`, ...(await taskContext(db, id))].filter(Boolean).join('\n'),
+      body: [`Просрочена. Исполнитель: ${actor.fullName}.`, comment && `Причина просрочки и что сделано: ${comment}`, ...(await taskContext(db, id))].filter(Boolean).join('\n'),
       link: `/tasks?task=${id}`,
     },
   );

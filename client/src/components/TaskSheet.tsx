@@ -180,6 +180,7 @@ export function TaskSheet({ taskId, onClose }: { taskId: number | null; onClose:
 
   const doRequest = async () => {
     setError('');
+    if (comment.trim().length < 5) return setError('Напишите, почему задача просрочена и что по ней сделано');
     try {
       await api.post(`/tasks/${task!.id}/close-request`, { comment: comment.trim() });
       toast.success('Запрос отправлен', 'Руководитель получил уведомление и подтвердит закрытие');
@@ -585,9 +586,8 @@ export function TaskSheet({ taskId, onClose }: { taskId: number | null; onClose:
             )}
             {mode === 'request' && (
               <Field
-                label="Что сделано"
-                optional
-                hint="Задача просрочена, поэтому закрыть её может только директор. Он получит уведомление с этим текстом"
+                label="Причина просрочки и что сделано"
+                hint="Обязательно. Задача просрочена, поэтому закрыть её может только директор. Он получит уведомление с этим текстом"
               >
                 <Textarea value={comment} onChange={(e) => setComment(e.target.value)} data-autofocus maxLength={2000} />
               </Field>
