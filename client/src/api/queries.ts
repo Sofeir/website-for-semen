@@ -77,9 +77,9 @@ export const keys = {
 
 /** Какие запросы сбрасывать, когда сервер сообщил «изменилось X». */
 export const SCOPE_KEYS: Record<string, string[]> = {
-  orders: ['orders', 'order', 'dashboard', 'customerOrders', 'customerOrder', 'deviceWorks', 'deviceVisits', 'clientWorks', 'report'],
+  orders: ['orders', 'order', 'cartridgeModels', 'dashboard', 'customerOrders', 'customerOrder', 'deviceWorks', 'deviceVisits', 'clientWorks', 'report'],
   tasks: ['tasks', 'task', 'dashboard', 'order', 'customerTasks', 'visits', 'taskKinds'],
-  clients: ['clients', 'client', 'branches', 'deviceWorks', 'deviceVisits', 'clientWorks', 'report', 'clientDevices', 'clientInspections', 'visitDevices', 'servicePlan', 'servicePlans', 'visits'],
+  clients: ['clients', 'client', 'cartridgeModels', 'branches', 'deviceWorks', 'deviceVisits', 'clientWorks', 'report', 'clientDevices', 'clientInspections', 'visitDevices', 'servicePlan', 'servicePlans', 'visits'],
   dashboard: ['dashboard'],
   dictionaries: ['dictionaries'],
   acts: ['acts', 'act', 'order'],
@@ -133,6 +133,14 @@ export const useContacts = (clientId: number | null, q = '', enabled = true) =>
     queryFn: () => api.get<Contact[]>(`/clients/${clientId}/contacts${q ? `?q=${encodeURIComponent(q)}` : ''}`),
     enabled: enabled && Boolean(clientId),
     placeholderData: keepPreviousData,
+  });
+
+/** Модели картриджей, которые у организации уже проходили. */
+export const useCartridgeModels = (clientId: number | null) =>
+  useQuery({
+    queryKey: ['cartridgeModels', clientId],
+    queryFn: () => api.get<{ model: string; count: number }[]>(`/clients/${clientId}/cartridge-models`),
+    enabled: Boolean(clientId),
   });
 
 export const useBranches = (clientId: number | null, enabled = true) =>

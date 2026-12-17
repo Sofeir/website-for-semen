@@ -27,6 +27,7 @@ import { OrderHistory } from './OrderHistory';
 import { AdvanceSheet, ReassignSheet, ReopenSheet, StepBackSheet } from '@/components/AdvanceSheet';
 import { AttachHint, AttachmentList, UploadButton } from '@/components/Attachments';
 import { DeviceJournalSheet } from '@/components/DeviceJournalSheet';
+import { OrderEditSheet } from '@/components/OrderEditSheet';
 import { StageRail } from '@/components/StageRail';
 import { WorkSheet } from '@/components/WorkSheet';
 import { TaskRow } from '@/components/TaskRow';
@@ -54,6 +55,7 @@ export default function OrderPage() {
   const [reopenOpen, setReopenOpen] = useState(false);
   const [backOpen, setBackOpen] = useState(false);
   const [journalOpen, setJournalOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [workOpen, setWorkOpen] = useState(false);
   const [agreedOpen, setAgreedOpen] = useState(false);
   const [taskId, setTaskId] = useState<number | null>(null);
@@ -100,7 +102,8 @@ export default function OrderPage() {
   const target = { ...o, hasAct: o.acts.length > 0 || o.device.deviceType === CARTRIDGE_TYPE };
   // Срок этапа живёт в задаче этапа: правят его там (сотрудник — пока не просрочено, директор — всегда)
   const stageTask = o.tasks.find((t) => t.isStageTask && t.status === 'open');
-  const canEditAgreed = can('orders.assign') || o.responsibleId === me.id;
+  // Править заявку и согласованное может любой, кто её видит: все правки пишутся в историю изменений
+  const canEditAgreed = true;
   // Деньги по заявке: пока работы записаны без суммы или закупки, показываем то, что вписали при согласовании
   const worksSum = o.works.some((w) => w.amount !== null) ? o.works.reduce((acc, w) => acc + (w.amount ?? 0), 0) : null;
   const worksPurchase = o.works.some((w) => w.purchasePrice !== null) ? o.works.reduce((acc, w) => acc + (w.purchasePrice ?? 0), 0) : null;
@@ -255,6 +258,9 @@ export default function OrderPage() {
         <div className={s.col}>
           <Card>
             <CardHead title="Техника">
+              <Button variant="ghost" size="sm" icon={<Pencil size={16} aria-hidden />} onClick={() => setEditOpen(true)}>
+                Править заявку
+              </Button>
               <Button variant="ghost" size="sm" onClick={() => setJournalOpen(true)}>
                 Паспорт и журнал
               </Button>
@@ -541,6 +547,23 @@ export default function OrderPage() {
 
           <OrderHistory order={o} onOpenTask={setTaskId} onNewTask={() => setNewTask(true)} />
 
+          {o.changes.length > 0 && (
+            <Card id="focus-changes">
+              <CardHead title="История изменений" count={o.changes.length} />
+              <ol className={s.changes}>
+                {o.changes.map((c) => (
+                  <li key={c.id}>
+                    <b>{c.label}</b>: <span className={s.was}>{c.oldValue ?? 'пусто'}</span> → {c.newValue ?? 'пусто'}
+                    <span className={s.diagMeta}>
+                      {c.userName ? `${c.userName}, ` : ''}
+                      {fmtWhen(c.createdAt)}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
+
           <Card>
             <CardHead title="Файлы" count={o.attachments.length}>
               <UploadButton target={{ orderId: o.id }} onUploaded={() => inv('order')} label="Добавить" />
@@ -560,6 +583,7 @@ export default function OrderPage() {
         onClose={() => setBackOpen(false)}
       />
       <DeviceJournalSheet device={journalOpen ? o.device : null} orderId={o.id} onClose={() => setJournalOpen(false)} />
+      <OrderEditSheet order={o} open={editOpen} onClose={() => setEditOpen(false)} />
       <WorkSheet
         open={workOpen}
         onClose={() => setWorkOpen(false)}

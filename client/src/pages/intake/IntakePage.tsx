@@ -455,6 +455,7 @@ export default function IntakePage() {
                   canRemove={devices.fields.length > 1}
                   onRemove={() => devices.remove(i)}
                   total={devices.fields.length}
+                  clientId={client?.id ?? null}
                 />
               ))}
             </div>

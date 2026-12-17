@@ -26,6 +26,7 @@ export interface Session {
   get: (url: string) => request.Test;
   post: (url: string, body?: object) => request.Test;
   put: (url: string, body?: object) => request.Test;
+  patch: (url: string, body?: object) => request.Test;
   del: (url: string) => request.Test;
   /** Загрузка одного файла (multipart) с дополнительными полями формы. */
   upload: (url: string, file: { name: string; type: string; data: Buffer }, fields?: Record<string, string>) => request.Test;
@@ -42,6 +43,7 @@ export async function loginAs(login: string): Promise<Session> {
     get: (url) => agent.get(url),
     post: (url, body = {}) => agent.post(url).set('X-CSRF-Token', csrf).send(body),
     put: (url, body = {}) => agent.put(url).set('X-CSRF-Token', csrf).send(body),
+    patch: (url, body = {}) => agent.patch(url).set('X-CSRF-Token', csrf).send(body),
     del: (url) => agent.delete(url).set('X-CSRF-Token', csrf),
     upload: (url, file, fields = {}) => {
       let r = agent.post(url).set('X-CSRF-Token', csrf);
