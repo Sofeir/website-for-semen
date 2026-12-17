@@ -40,7 +40,7 @@ import { TaskFormSheet } from '@/components/TaskFormSheet';
 import { TaskRow } from '@/components/TaskRow';
 import { TaskSheet } from '@/components/TaskSheet';
 import { Button, ButtonLink, IconButton } from '@/ui/Button';
-import { Select } from '@/ui/Form';
+import { Input, Select } from '@/ui/Form';
 import { Card, CardHead, EmptyState, ErrorBox, Pill, Spinner, Tabs } from '@/ui/Display';
 import { useToast } from '@/ui/Toast';
 import s from './ClientPage.module.css';
@@ -72,6 +72,8 @@ export default function ClientPage() {
   const branches = useBranches(id, c?.kind === 'legal');
   const [branchForm, setBranchForm] = useState<{ open: boolean; branch: Branch | null }>({ open: false, branch: null });
   const [branchFilter, setBranchFilter] = useState('');
+  const [orderQuery, setOrderQuery] = useState('');
+  const [orderKind, setOrderKind] = useState<'all' | 'repair' | 'cartridge'>('all');
   const [branchTask, setBranchTask] = useState<Branch | null>(null);
   const [makingBranch, setMakingBranch] = useState(false);
   const [contactForm, setContactForm] = useState<{ open: boolean; contact: Contact | null }>({ open: false, contact: null });
@@ -104,6 +106,13 @@ export default function ClientPage() {
 
   const legal = c.kind === 'legal';
   const active = c.orders.filter((o) => !o.issuedAt);
+  const oq = orderQuery.trim().toLowerCase();
+  const visibleOrders = c.orders.filter(
+    (o) =>
+      (!branchFilter || String(o.branchId ?? 0) === branchFilter) &&
+      (orderKind === 'all' || (orderKind === 'cartridge') === (o.deviceType === 'Картридж')) &&
+      (!oq || [o.number, o.deviceTitle, o.serial, o.fault].some((v) => v?.toLowerCase().includes(oq))),
+  );
   const totals = fleetTotals(c.fleet);
   const canPeople = legal && can('clients.edit');
 
@@ -301,6 +310,23 @@ export default function ClientPage() {
 
       {tab === 'orders' && (
         <Card>
+          {c.orders.length > 1 && (
+            <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <Input
+                type="search"
+                aria-label="Поиск по заявкам организации"
+                placeholder="Поиск: номер, модель, серийный номер, неисправность"
+                value={orderQuery}
+                onChange={(e) => setOrderQuery(e.target.value)}
+                style={{ flex: '1 1 260px' }}
+              />
+              <Select aria-label="Что показывать" value={orderKind} onChange={(e) => setOrderKind(e.target.value as 'all' | 'repair' | 'cartridge')} style={{ maxWidth: 220 }}>
+                <option value="all">Всё</option>
+                <option value="repair">Только ремонт (без картриджей)</option>
+                <option value="cartridge">Только картриджи</option>
+              </Select>
+            </div>
+          )}
           {branches.data?.length ? (
             <Select aria-label="Филиал" value={branchFilter} onChange={(e) => setBranchFilter(e.target.value)}>
               <option value="">Все филиалы</option>
@@ -313,7 +339,11 @@ export default function ClientPage() {
             </Select>
           ) : null}
           {c.orders.length ? (
-            c.orders.filter((o) => !branchFilter || String(o.branchId ?? 0) === branchFilter).map((o) => <OrderRow key={o.id} order={o} />)
+            visibleOrders.length ? (
+              visibleOrders.map((o) => <OrderRow key={o.id} order={o} />)
+            ) : (
+              <EmptyState icon={<FileText />} title="Ничего не найдено" />
+            )
           ) : (
             <EmptyState icon={<FileText />} title="Заявок ещё не было" />
           )}

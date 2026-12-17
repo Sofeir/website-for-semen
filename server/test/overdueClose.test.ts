@@ -47,6 +47,8 @@ describe('закрытие просроченных задач', () => {
     const { users } = await dict();
     const id = await overdueTask('maria', users.isakov);
     const stas = await loginAs('isakov');
+    // без причины просрочки запрос не уходит
+    expect((await stas.post(`/api/tasks/${id}/close-request`, {})).status).toBe(400);
     const r = await stas.post(`/api/tasks/${id}/close-request`, { comment: 'Диск заменили' });
     expect(r.status).toBe(200);
     const to = (await pool.query(`SELECT user_id FROM notifications WHERE type = 'task_close_request' AND body LIKE '%Диск заменили%'`)).rows.map((x) => x.user_id);

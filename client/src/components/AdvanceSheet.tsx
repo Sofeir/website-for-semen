@@ -109,7 +109,7 @@ export function AdvanceSheet({
   // На согласовании решение клиента — две кнопки: «Согласовано» и «Отказ» (без ремонта)
   const isApproval = order?.stageCode === 'approval' && canDecline;
 
-  const submit = async (decline?: boolean) => {
+  const submit = async (decline?: boolean, reason?: string) => {
     setError('');
     const wantDecline = (decline ?? declined) && canDecline;
     const tg = wantDecline && afterNext ? afterNext : next!;
@@ -136,7 +136,7 @@ export function AdvanceSheet({
         toStageId: tg.id,
         responsibleId: Number(responsible),
         dueAt: tg.isFinal ? null : due,
-        comment: tg.isFinal ? null : comment || null,
+        comment: tg.isFinal ? null : reason ?? (comment || null),
         estimatedCost: cost && !(isApproval && !wantDecline) ? Number(cost.replace(',', '.')) : null,
         ...agreed,
         declined: wantDecline,
@@ -165,6 +165,7 @@ export function AdvanceSheet({
 
   const sendRequest = async () => {
     setError('');
+    if (comment.trim().length < 5) return setError('Напишите причину просрочки и что сделано');
     try {
       await requestClose.mutateAsync(comment.trim());
       toast.success('Запрос отправлен директору', `Заявка №${order!.number}: после его подтверждения она пойдёт дальше`);
@@ -207,6 +208,9 @@ export function AdvanceSheet({
               <Button variant="danger" onClick={() => submit(true)} loading={advance.isPending} icon={<Ban size={18} aria-hidden />}>
                 Отказ
               </Button>
+              <Button variant="secondary" onClick={() => submit(true, 'Ремонт не требуется: аппарат исправен')} loading={advance.isPending} icon={<Check size={18} aria-hidden />}>
+                Ремонт не требуется
+              </Button>
               <Button variant="success" onClick={() => setAgreedStep(true)} icon={<Check size={18} aria-hidden />}>
                 Согласовано
               </Button>
@@ -231,7 +235,7 @@ export function AdvanceSheet({
             подтверждения заявка пойдёт дальше.
           </p>
           {error && <ErrorBox>{error}</ErrorBox>}
-          <Field label="Что сделано" optional hint="Увидит директор в запросе">
+          <Field label="Причина просрочки и что сделано" hint="Обязательно. Увидит директор в запросе">
             <Textarea value={comment} onChange={(e) => setComment(e.target.value)} rows={3} maxLength={2000} />
           </Field>
         </div>
@@ -245,7 +249,7 @@ export function AdvanceSheet({
           </div>
           {isApproval && !agreedStep && (
             <p className="muted">
-              «Согласовано»: дальше впишете сумму и срок и выберете, кто делает ремонт. «Отказ»: заявка сразу идёт в «Готово» без ремонта.
+              «Согласовано»: дальше впишете сумму и срок и выберете, кто делает ремонт. «Отказ» и «Ремонт не требуется»: заявка сразу идёт в «Готово» без ремонта, останется вернуть технику клиенту.
             </p>
           )}
           {isApproval && agreedStep && <p className="muted">Клиент согласился. Впишите сумму и срок, выберите, кто делает ремонт: больше нигде вводить не нужно.</p>}
