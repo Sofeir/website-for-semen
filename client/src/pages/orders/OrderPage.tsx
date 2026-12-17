@@ -553,7 +553,9 @@ export default function OrderPage() {
               <ol className={s.changes}>
                 {o.changes.map((c) => (
                   <li key={c.id}>
-                    <b>{c.label}</b>: <span className={s.was}>{c.oldValue ?? 'пусто'}</span> → {c.newValue ?? 'пусто'}
+                    <span>
+                      <b>{c.label}</b>: <span className={s.was}>{c.oldValue ?? 'пусто'}</span> → {c.newValue ?? 'пусто'}
+                    </span>
                     <span className={s.diagMeta}>
                       {c.userName ? `${c.userName}, ` : ''}
                       {fmtWhen(c.createdAt)}
