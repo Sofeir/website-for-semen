@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import type { ServiceLog, ServiceLogItem, ClientReport, ClientReportOrder, ClientReportVisit, ClientReportWork, MonthlyReport, ReportRow, ReportTotals } from '@sd/shared';
 import { many, one } from '../db/pool';
-import { DEVICE_TITLE } from '../services/sql';
+import { DEVICE_TITLE, NOT_MILEAGE_ROW } from '../services/sql';
 import { h, HttpError, intParam } from '../lib/http';
 import { requirePermission } from '../auth/session';
 
@@ -39,7 +39,7 @@ reportsRouter.get(
              WHERE o.client_id = c.id AND h.kind = 'stage' AND h.outcome = 'declined' AND h.started_at >= $1 AND h.started_at < $2)::int AS declined,
            coalesce((SELECT sum(w.qty) FROM device_works w WHERE w.client_id = c.id AND w.kind = 'refill' AND w.done_at >= $1 AND w.done_at < $2), 0)::int AS refills,
            coalesce((SELECT sum(w.qty) FROM device_works w WHERE w.client_id = c.id AND w.kind = 'part' AND w.done_at >= $1 AND w.done_at < $2), 0)::int AS parts,
-           (SELECT count(*) FROM device_works w WHERE w.client_id = c.id AND w.kind IN ('repair', 'service') AND w.done_at >= $1 AND w.done_at < $2)::int AS "otherWorks",
+           (SELECT count(*) FROM device_works w WHERE w.client_id = c.id AND w.kind IN ('repair', 'service') AND ${NOT_MILEAGE_ROW} AND w.done_at >= $1 AND w.done_at < $2)::int AS "otherWorks",
            (SELECT count(*) FROM tasks t LEFT JOIN orders o ON o.id = t.order_id
              WHERE t.is_visit AND t.visit_mode = 'onsite' AND t.status = 'done' AND coalesce(t.client_id, o.client_id) = c.id AND t.closed_at >= $1 AND t.closed_at < $2)::int AS visits,
            (SELECT count(*) FROM devices d WHERE d.client_id = c.id)::int AS devices

@@ -229,6 +229,10 @@ export interface OrderListItem {
   /** Сколько актов выполненных работ составлено по заявке. */
   actsCount: number;
   overdue: boolean;
+  /** Согласованная с клиентом сумма. */
+  agreedSum: number | null;
+  /** Пробег принтера при приёме, стр. (0 — счётчика нет); пусто, если не записан. */
+  intakeCounter: number | null;
 }
 
 export interface StageHistoryItem {

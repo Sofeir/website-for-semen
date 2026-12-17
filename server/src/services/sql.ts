@@ -27,6 +27,9 @@ export const ORDER_IS_CARTRIDGE = `EXISTS (SELECT 1 FROM devices cd3 JOIN device
 
 export const DEVICE_TITLE =`concat_ws(' ', dt.name, coalesce(b.name, d.brand_text), coalesce(m.name, d.model_text))`;
 
+/** Запись пробега в журнале (при приёме или «Показания счётчика») — это не выполненная работа: в отчёты, счёт работ и условие закрытия ремонта она не входит. Псевдоним таблицы device_works: w. */
+export const NOT_MILEAGE_ROW = `NOT (w.kind = 'service' AND w.counter IS NOT NULL AND w.title IN ('Пробег при приёме', 'Показания счётчика'))`;
+
 export const ORDER_SELECT = `
   SELECT o.id, o.number,
          o.client_id AS "clientId", concat_ws(', ', c.name, br.name) AS "clientName", c.kind AS "clientKind", c.phone AS "clientPhone",
@@ -39,6 +42,8 @@ export const ORDER_SELECT = `
          o.responsible_id AS "responsibleId", u.full_name AS "responsibleName", o.accepted_by AS "acceptedById",
          o.stage_started_at AS "stageStartedAt", o.stage_due_at AS "stageDueAt",
          o.created_at AS "createdAt", o.issued_at AS "issuedAt", o.outcome,
+         o.agreed_sum::float8 AS "agreedSum",
+         (SELECT w.counter FROM device_works w WHERE w.order_id = o.id AND w.counter IS NOT NULL ORDER BY w.done_at, w.id LIMIT 1) AS "intakeCounter",
          (SELECT count(*)::int FROM acts ac WHERE ac.order_id = o.id) AS "actsCount",
          (o.stage_due_at IS NOT NULL AND o.stage_due_at < now() AND NOT s.is_final) AS overdue
     FROM orders o

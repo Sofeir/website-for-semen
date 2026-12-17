@@ -23,7 +23,12 @@ describe('приём техники инженером', () => {
     const withFleet = await stas.post('/api/intake', { ...base, clientId: org.body.id });
     expect(withFleet.status).toBe(201);
     expect((await pool.query('SELECT 1 FROM fleet_rows WHERE client_id = $1', [org.body.id])).rowCount).toBe(0);
-    const plain = await stas.post('/api/intake', { ...base, clientId: org.body.id, fleet: null });
+    const plain = await stas.post('/api/intake', {
+      ...base,
+      devices: [{ device: { deviceTypeId: laptop, serial: 'SN-FLEET-2' }, faultText: 'x' }],
+      clientId: org.body.id,
+      fleet: null,
+    });
     expect(plain.status).toBe(201);
   });
 });

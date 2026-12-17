@@ -67,7 +67,14 @@ export default function OrderPage() {
   const focusParam = params.get('focus');
   const [flash, setFlash] = useState<'works' | 'agreed' | null>(null);
   useEffect(() => {
-    if (!o || (focusParam !== 'works' && focusParam !== 'agreed')) return;
+    if (!o || (focusParam !== 'works' && focusParam !== 'agreed' && focusParam !== 'counter')) return;
+    if (focusParam === 'counter') {
+      const next = new URLSearchParams(params);
+      next.delete('focus');
+      setParams(next, { replace: true });
+      setJournalOpen(true);
+      return;
+    }
     const next = new URLSearchParams(params);
     next.delete('focus');
     setParams(next, { replace: true });
@@ -358,6 +365,14 @@ export default function OrderPage() {
                 ['Примерная стоимость', o.estimatedCost !== null && formatMoney(o.estimatedCost)],
                 ['Комментарий', o.comment],
                 ['Принял', o.acceptedByName && `${o.acceptedByName}, ${fmtWhen(o.createdAt)}`],
+                ...(o.deviceType === 'Принтеры/МФУ'
+                  ? [
+                      [
+                        'Пробег при приёме',
+                        o.intakeCounter === null ? 'не записан (запишите в «Паспорт и журнал»)' : o.intakeCounter === 0 ? '0 (счётчика нет)' : `${o.intakeCounter.toLocaleString('ru-RU')} стр.`,
+                      ] as [string, string],
+                    ]
+                  : []),
                 ['Техника возвращена', o.deviceReturnedAt && fmtWhen(o.deviceReturnedAt)],
               ]}
             />

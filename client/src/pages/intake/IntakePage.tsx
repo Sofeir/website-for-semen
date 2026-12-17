@@ -224,6 +224,20 @@ export default function IntakePage() {
   const submit = handleSubmit(
     async (values) => {
       setServerError('');
+      // Пробег принтера обязателен: 0, если счётчика нет
+      let noCounter = false;
+      values.devices.forEach((d, i) => {
+        const t = dict.data?.deviceTypes.find((x) => x.id === Number(d.device?.deviceTypeId))?.name;
+        if (t === 'Принтеры/МФУ' && !d.cartridge && (d.counter == null || String(d.counter) === '')) {
+          form.setError(`devices.${i}.counter` as any, { message: 'Укажите пробег (0, если счётчика нет)' });
+          noCounter = true;
+        }
+      });
+      if (noCounter) {
+        toast.error('Укажите пробег', 'У принтера он обязателен: 0, если счётчика нет');
+        requestAnimationFrame(() => document.querySelector('[aria-invalid="true"]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }));
+        return;
+      }
       try {
         const payload = {
           ...values,

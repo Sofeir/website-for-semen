@@ -148,7 +148,7 @@ export function AdvanceSheet({
     } catch (e) {
       const err = e as ApiError;
       // Не записана работа или не согласованы срок и сумма: ведём на страницу заявки, нужное место там подсвечено
-      if (err.data?.need === 'works' || err.data?.need === 'agreed') {
+      if (err.data?.need === 'works' || err.data?.need === 'agreed' || err.data?.need === 'counter') {
         toast.error('Сначала заполните', err.message);
         onClose();
         navigate(`/orders/${order!.id}?focus=${err.data.need}`);

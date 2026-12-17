@@ -1,7 +1,8 @@
 import { Link } from 'react-router-dom';
-import { Clock, FileText, UserRound } from 'lucide-react';
+import { CalendarDays, Clock, FileText, UserRound, Wallet } from 'lucide-react';
 import type { OrderListItem } from '@sd/shared';
 import { fmtWhen } from '@/lib/dates';
+import { formatMoney } from '@sd/shared';
 import { ArrowLink, cx } from '@/ui/Button';
 import { NumberTag, StagePill } from '@/ui/Display';
 import s from './rows.module.css';
@@ -38,6 +39,16 @@ export function OrderRow({ order, showStage = true, select }: { order: OrderList
               <span className={s.metaItem}>
                 <UserRound aria-hidden />
                 {order.responsibleName}
+              </span>
+            )}
+            <span className={s.metaItem}>
+              <CalendarDays aria-hidden />
+              принято {fmtWhen(order.createdAt)}
+            </span>
+            {order.agreedSum !== null && (
+              <span className={s.metaItem}>
+                <Wallet aria-hidden />
+                {formatMoney(order.agreedSum)}
               </span>
             )}
             {order.actsCount > 0 && (

@@ -15,7 +15,9 @@ import type { Outbox } from '../notify/notify';
 import { createClient, replaceFleet } from './clients';
 import { getWorkSettings } from './settings';
 import { orderContext } from './context';
-import { DEVICE_TITLE, TASK_AWAITING_ISSUE } from './sql';
+import { assertSerialFree } from './serial';
+import { assertCounterNotLess, assertCounterRecorded, PRINTER_TYPE } from './mileage';
+import { DEVICE_TITLE, NOT_MILEAGE_ROW, TASK_AWAITING_ISSUE } from './sql';
 import {
   assertActiveUser,
   assertDueNotLater,
@@ -178,7 +180,10 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
       );
       if (!existing) throw new HttpError(400, 'Эта техника принадлежит другому клиенту');
       deviceId = existing.id;
-      if (dv.serial) await db.query('UPDATE devices SET serial = $2 WHERE id = $1 AND serial IS NULL', [deviceId, dv.serial]);
+      if (dv.serial) {
+        await assertSerialFree(db, dv.serial, deviceId, `devices.${input.devices.indexOf(item)}.device.serial`);
+        await db.query('UPDATE devices SET serial = $2 WHERE id = $1 AND serial IS NULL', [deviceId, dv.serial]);
+      }
     } else {
       const type = await one<{ name: string }>('SELECT name FROM device_types WHERE id = $1', [dv.deviceTypeId], db);
       if (type && SERIAL_REQUIRED.includes(type.name) && !dv.serial) {
@@ -186,6 +191,7 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
           fields: { [`devices.${input.devices.indexOf(item)}.device.serial`]: 'Серийный номер обязателен' },
         });
       }
+      await assertSerialFree(db, dv.serial, undefined, `devices.${input.devices.indexOf(item)}.device.serial`);
       const row = await one<{ id: number }>(
         `INSERT INTO devices (client_id, device_type_id, brand_id, brand_text, model_id, model_text, serial)
          VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
@@ -269,8 +275,10 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
         [clientId, deviceId, orderId, (dv.modelText?.trim() || title).slice(0, 200), item.qty, input.comment, actor.id, responsible.id, item.refillAmount ?? null, item.refillOps],
       );
     }
-    if (!item.cartridge && item.counter != null && (await deviceTypeName(db, deviceId)) === 'Принтеры/МФУ') {
-      // Пробег при приёме: запись в журнал техники, видна в заявке среди работ и в карточке устройства
+    if (!item.cartridge && (await deviceTypeName(db, deviceId)) === PRINTER_TYPE) {
+      // Пробег при приёме обязателен: 0, если счётчика нет. Запись в журнал техники, видна в заявке и в карточке устройства
+      if (item.counter == null) throw new HttpError(400, 'Укажите пробег принтера (0, если счётчика нет)');
+      await assertCounterNotLess(db, deviceId, item.counter);
       await db.query(
         `INSERT INTO device_works (client_id, device_id, order_id, kind, title, qty, counter, created_by, performer_id)
          VALUES ($1, $2, $3, 'service', 'Пробег при приёме', 1, $4, $5, $5)`,
@@ -344,7 +352,7 @@ async function lockOrder(db: Db, id: number) {
  */
 async function assertStageReady(db: Db, orderId: number, code: string | undefined, declined: boolean) {
   if (code === 'repair') {
-    const w = await one('SELECT 1 FROM device_works WHERE order_id = $1 LIMIT 1', [orderId], db);
+    const w = await one(`SELECT 1 FROM device_works w WHERE w.order_id = $1 AND ${NOT_MILEAGE_ROW} LIMIT 1`, [orderId], db);
     if (!w) throw new HttpError(409, 'Сначала запишите, какая работа сделана: без записи ремонт закрыть нельзя', { need: 'works' });
   }
   if (code === 'approval' && !declined) {
@@ -426,6 +434,7 @@ export async function advanceOrder(
     // Согласованное вносят прямо в окне передачи в ремонт: записываем до проверки, второй раз вписывать не нужно
     if (current?.code === 'approval' && !input.declined) await saveAgreedFromAdvance(db, orderId, input);
     await assertStageReady(db, orderId, current?.code, Boolean(input.declined));
+    if (next.code === 'ready') await assertCounterRecorded(db, orderId, order.device_id);
   }
 
   const responsible = await assertActiveUser(db, input.responsibleId);
