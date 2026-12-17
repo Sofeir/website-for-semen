@@ -1,5 +1,5 @@
 import { many } from '../db/pool';
-import { DEVICE_TITLE } from './sql';
+import { DEVICE_TITLE, NOT_MILEAGE_ROW } from './sql';
 
 /** Одна запись журнала работ за месяц: то, что сделали для организации. */
 export interface MonthWork {
@@ -28,7 +28,7 @@ export async function loadMonthWorks(range: { from: Date; to: Date }, clientId?:
        FROM device_works w
        JOIN clients c ON c.id = w.client_id
        LEFT JOIN orders o ON o.id = w.order_id
-      WHERE w.done_at >= $1 AND w.done_at < $2 AND ($3::int IS NULL OR w.client_id = $3)
+      WHERE w.done_at >= $1 AND w.done_at < $2 AND ${NOT_MILEAGE_ROW} AND ($3::int IS NULL OR w.client_id = $3)
       ORDER BY lower(c.name), w.done_at, w.id`,
     [range.from, range.to, clientId ?? null],
   );

@@ -168,7 +168,7 @@ export function TaskSheet({ taskId, onClose }: { taskId: number | null; onClose:
         return;
       }
       // Не записана работа или не внесены срок и сумма: ведём на страницу заявки, нужное место там подсвечено
-      if ((need === 'works' || need === 'agreed') && task?.orderId && can('workspace.view')) {
+      if ((need === 'works' || need === 'agreed' || need === 'counter') && task?.orderId && can('workspace.view')) {
         toast.error('Сначала заполните', err.message);
         onClose();
         navigate(`/orders/${task.orderId}?focus=${need}`);

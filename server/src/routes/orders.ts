@@ -26,7 +26,7 @@ import {
   stepBackOrder,
   prevStageFor,
 } from '../services/orders';
-import { CARTRIDGE_DEVICE_TYPE, DEVICE_SELECT, DEVICE_TITLE, likeEscape, ORDER_SELECT, orderAccess, TASK_SELECT, WORK_SELECT } from '../services/sql';
+import { CARTRIDGE_DEVICE_TYPE, DEVICE_SELECT, DEVICE_TITLE, likeEscape, NOT_MILEAGE_ROW, ORDER_SELECT, orderAccess, TASK_SELECT, WORK_SELECT } from '../services/sql';
 import { assertOrderVisible } from '../services/access';
 import { requestTaskClose } from '../services/tasks';
 
@@ -41,7 +41,7 @@ const STUCK_SQL = `
          u.full_name AS "responsibleName", o.responsible_id AS "responsibleId",
          lt.closed_at AS "closedAt", lt.close_comment AS "closeComment", lt.closed_by AS "closedBy",
          (SELECT n.name FROM stages n WHERE n.is_active AND n.sort > s.sort ORDER BY n.sort LIMIT 1) AS "nextStageName",
-         EXISTS (SELECT 1 FROM device_works w WHERE w.order_id = o.id) AS "hasWorks"
+         EXISTS (SELECT 1 FROM device_works w WHERE w.order_id = o.id AND ${NOT_MILEAGE_ROW}) AS "hasWorks"
     FROM orders o
     JOIN clients c ON c.id = o.client_id
     JOIN devices d ON d.id = o.device_id

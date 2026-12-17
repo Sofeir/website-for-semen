@@ -4,12 +4,13 @@ import { Gauge, Link2Off, Monitor, Plus, Save, Trash2 } from 'lucide-react';
 import { REFILL_OP_LABELS, WORK_KIND_LABELS, formatMoney, type Device, type DeviceWork, type RefillOp } from '@sd/shared';
 import { api, ApiError } from '@/api/http';
 import { useAuth } from '@/app/auth';
-import { useDeviceComponents, useDeviceVisits, useDeviceWorks, useDictionaries, useInvalidate } from '@/api/queries';
+import { useClientDevices, useDeviceComponents, useDeviceVisits, useDeviceWorks, useDictionaries, useInvalidate } from '@/api/queries';
 import { fmtWhen } from '@/lib/dates';
 import { Button, IconButton } from '@/ui/Button';
 import { ErrorBox, Pill } from '@/ui/Display';
 import { Field, Input, Select, formStyles } from '@/ui/Form';
 import { Sheet } from '@/ui/Sheet';
+import { useConfirm } from '@/ui/Confirm';
 import { useToast } from '@/ui/Toast';
 import { WorkSheet } from './WorkSheet';
 import s from './DeviceJournalSheet.module.css';
@@ -28,6 +29,48 @@ type DeviceLite = Pick<Device, 'id' | 'clientId' | 'title' | 'serial' | 'invento
 const hasWorkplace = (d: DeviceLite) => !d.parentId && (d.deviceType === 'Компьютер' || d.deviceType === 'Ноутбук');
 
 const fmtPages = (n: number) => `${n.toLocaleString('ru-RU')} стр.`;
+
+/** Техника заведена дважды: переносит заявки и журнал на выбранную основную запись, дубль удаляется. */
+function MergeDuplicate({ device, onDone }: { device: DeviceLite; onDone: () => void }) {
+  const list = useClientDevices(device.clientId);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [target, setTarget] = useState('');
+  const [error, setError] = useState('');
+  const others = (list.data ?? []).filter((d) => d.id !== device.id);
+  if (!others.length) return null;
+  const run = async () => {
+    const main = others.find((d) => String(d.id) === target);
+    if (!main) return;
+    if (!(await confirm({ title: 'Объединить дубли?', body: `Заявки и журнал этой техники перейдут на «${main.title}», эта запись будет удалена. Отменить нельзя.`, confirm: 'Объединить', danger: true }))) return;
+    try {
+      await api.post(`/devices/${device.id}/merge`, { intoId: main.id });
+      toast.success('Техника объединена');
+      onDone();
+    } catch (e) {
+      setError((e as ApiError).message);
+    }
+  };
+  return (
+    <Field label="Это дубль другой техники?" optional hint="Выберите основную запись: заявки и журнал перейдут на неё, эта запись удалится" error={error || undefined}>
+      {(cp) => (
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <Select {...cp} value={target} onChange={(e) => setTarget(e.target.value)} style={{ maxWidth: 360 }}>
+            <option value="">— выбрать —</option>
+            {others.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.title}{d.serial ? `, ${d.serial}` : ''}
+              </option>
+            ))}
+          </Select>
+          <Button variant="secondary" disabled={!target} onClick={run}>
+            Объединить
+          </Button>
+        </div>
+      )}
+    </Field>
+  );
+}
 
 /** Замена детали раньше расчётного ресурса: прошлую запись той же детали берём из журнала. */
 function earlyReplacements(works: DeviceWork[]) {
@@ -280,6 +323,7 @@ export function DeviceJournalSheet({
                 <Input value={location} onChange={(e) => setLocation(e.target.value)} maxLength={200} />
               </Field>
             </div>
+            {can('clients.edit') && <MergeDuplicate device={device} onDone={() => { refresh(); onClose(); }} />}
             <Field label="Пользователь" optional hint="Кто работает на этой технике. Меняется, когда техника переезжает">
               <DeviceUser deviceId={device.id} clientId={device.clientId} />
             </Field>
@@ -289,7 +333,7 @@ export function DeviceJournalSheet({
               hint={
                 lastCounter
                   ? `Последняя запись: ${fmtPages(lastCounter.counter!)}, ${fmtWhen(lastCounter.doneAt)}. Каждая новая запись остаётся в журнале.`
-                  : 'Показания счётчика аппарата. Каждая запись остаётся в журнале, так видно, с каким пробегом он приходил в ремонт.'
+                  : 'Показания счётчика аппарата. Если счётчика нет, впишите 0. Новый пробег не меньше прошлого, каждая запись остаётся в журнале.'
               }
             >
               {(cp) => (

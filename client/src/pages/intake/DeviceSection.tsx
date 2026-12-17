@@ -383,7 +383,7 @@ export function DeviceSection({
           )}
         </Field>
         {typeName === 'Принтеры/МФУ' && (
-          <Field label="Пробег, стр." optional hint="Сколько страниц отпечатал аппарат при приёме: смотрите на счётчике. Запишется в журнал техники.">
+          <Field label="Пробег, стр." error={err?.counter?.message as string | undefined} hint="Сколько страниц отпечатал аппарат при приёме: смотрите на счётчике. Если счётчика нет, впишите 0. Запишется в журнал техники.">
             {(cp) => (
               <Controller
                 control={control}

@@ -11,7 +11,7 @@ import type {
   EarlyReplacement,
 } from '@sd/shared';
 import { many, one } from '../db/pool';
-import { DEVICE_TITLE } from '../services/sql';
+import { DEVICE_TITLE, NOT_MILEAGE_ROW } from '../services/sql';
 import { h, HttpError, intParam } from '../lib/http';
 import { requirePermission } from '../auth/session';
 import { monthRange } from './reports';
@@ -30,7 +30,7 @@ async function totals(from: Date, to: Date): Promise<AnalyticsTotals> {
        (SELECT count(*) FROM order_history h WHERE h.kind = 'stage' AND h.outcome = 'repaired' AND h.started_at >= $1 AND h.started_at < $2)::int AS repaired,
        (SELECT count(*) FROM order_history h WHERE h.kind = 'stage' AND h.outcome = 'declined' AND h.started_at >= $1 AND h.started_at < $2)::int AS declined,
        coalesce((SELECT sum(w.qty) FROM device_works w WHERE w.kind = 'refill' AND w.done_at >= $1 AND w.done_at < $2), 0)::int AS refills,
-       (SELECT count(*) FROM device_works w WHERE w.done_at >= $1 AND w.done_at < $2)::int AS works,
+       (SELECT count(*) FROM device_works w WHERE w.done_at >= $1 AND w.done_at < $2 AND ${NOT_MILEAGE_ROW})::int AS works,
        coalesce((SELECT sum(w.amount) FROM device_works w WHERE w.done_at >= $1 AND w.done_at < $2), 0)::float8 AS revenue,
        (SELECT avg(extract(epoch FROM (o.issued_at - o.created_at)) / 86400) FROM orders o WHERE o.issued_at >= $1 AND o.issued_at < $2)::float8 AS "avgDays",
        (SELECT count(*) FROM order_history h WHERE h.kind = 'reopen' AND h.started_at >= $1 AND h.started_at < $2)::int AS "warrantyReturns",
@@ -82,7 +82,7 @@ analyticsRouter.get(
          LEFT JOIN (
            SELECT coalesce(w.performer_id, w.created_by) AS uid, count(*) AS works, count(DISTINCT w.order_id) AS orders,
                   sum(w.qty) FILTER (WHERE w.kind = 'refill') AS refills, sum(w.amount) AS revenue
-             FROM device_works w WHERE w.done_at >= $1 AND w.done_at < $2 GROUP BY 1
+             FROM device_works w WHERE w.done_at >= $1 AND w.done_at < $2 AND ${NOT_MILEAGE_ROW} GROUP BY 1
          ) w ON w.uid = u.id
          LEFT JOIN (
            SELECT h.responsible_id AS uid, count(*) AS stages
@@ -107,7 +107,7 @@ analyticsRouter.get(
          JOIN devices d ON d.id = w.device_id
          JOIN clients c ON c.id = d.client_id
          ${DEVICE_JOINS}
-        WHERE w.done_at >= $1 AND w.done_at < $2
+        WHERE w.done_at >= $1 AND w.done_at < $2 AND ${NOT_MILEAGE_ROW}
         GROUP BY d.id, dt.name, b.name, m.name, c.id
         ORDER BY revenue DESC, works DESC LIMIT 10`,
       [windowFrom, to],

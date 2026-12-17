@@ -77,7 +77,9 @@ export async function satisfyStageChecks(orderId: number) {
   );
 }
 
-/** Приём одного ноутбука от нового физлица. Возвращает id заявки. */
+let serialSeq = 0;
+
+/** Приём одного ноутбука от нового физлица. Возвращает id заявки. Серийник у каждого свой: на предприятии он уникален. */
 export async function intakeLaptop(s: Session, responsibleId: number, phone = '+7 900 000-00-01') {
   const { laptop } = await dict();
   const res = await s.post('/api/intake', {
@@ -85,7 +87,7 @@ export async function intakeLaptop(s: Session, responsibleId: number, phone = '+
     newClient: { kind: 'person', name: 'Тестовый Клиент', phone },
     devices: [
       {
-        device: { deviceTypeId: laptop, brandText: 'Acer', modelText: 'Aspire 5', serial: 'SN1' },
+        device: { deviceTypeId: laptop, brandText: 'Acer', modelText: 'Aspire 5', serial: `SN${++serialSeq}` },
         faultText: 'Не включается',
         appearance: ['Царапины'],
         kit: ['С ЗУ'],

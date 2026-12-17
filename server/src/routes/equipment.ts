@@ -20,8 +20,10 @@ import { requirePermission } from '../auth/session';
 import { broadcast } from '../notify/hub';
 import { Outbox } from '../notify/notify';
 import { assertClientWorksVisible, assertDeviceVisible, assertOrderVisible } from '../services/access';
+import { assertCounterNotLess } from '../services/mileage';
+import { assertSerialFree } from '../services/serial';
 import { createIntake } from '../services/orders';
-import { DEVICE_SELECT, DEVICE_TITLE, orderAccess, WORK_SELECT } from '../services/sql';
+import { DEVICE_SELECT, DEVICE_TITLE, NOT_MILEAGE_ROW, orderAccess, WORK_SELECT } from '../services/sql';
 import { assertActiveUser } from '../services/tasks';
 
 export const equipmentRouter = Router();
@@ -40,6 +42,7 @@ equipmentRouter.post(
       const dup = await one('SELECT 1 FROM devices WHERE client_id = $1 AND lower(inventory_no) = lower($2)', [clientId, input.inventoryNo]);
       if (dup) throw new HttpError(409, 'Этот номер уже занят другой техникой клиента');
     }
+    await assertSerialFree(pool, input.serial);
     const row = await one<{ id: number }>(
       `INSERT INTO devices (client_id, device_type_id, model_text, serial, inventory_no, location, host_name)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
@@ -103,6 +106,7 @@ equipmentRouter.put(
       modelId = m?.id ?? null;
       modelText = m || !model ? null : model;
     } else modelText = modelId ? null : cur.model;
+    await assertSerialFree(pool, input.serial, id);
     const r = await pool.query(
       `UPDATE devices SET inventory_no = $2, location = $3, serial = $4, parent_id = $5,
               device_type_id = $6, brand_id = $7, brand_text = $8, model_id = $9, model_text = $10, updated_at = now() WHERE id = $1`,
@@ -182,6 +186,7 @@ equipmentRouter.post(
     if (model.length < 2) throw new HttpError(400, 'Напишите модель, например: монитор 27" Samsung');
     const type = await one('SELECT 1 FROM device_types WHERE id = $1', [typeId]);
     if (!type) throw new HttpError(400, 'Такого типа нет');
+    await assertSerialFree(pool, serial);
     const row = await one<{ id: number }>(
       `INSERT INTO devices (client_id, device_type_id, model_text, serial, parent_id) VALUES ($1, $2, $3, $4, $5) RETURNING id`,
       [parent.client_id, typeId, model, serial, id],
@@ -226,7 +231,7 @@ equipmentRouter.get(
                                          WHERE h2.order_id = o.id AND h2.kind = 'stage' AND s2.code = 'diagnostics')
                   ORDER BY h.started_at LIMIT 1) END AS diagnosis,
                 CASE WHEN ${vis} THEN o.agreed_sum::float8 END AS "agreedSum",
-                CASE WHEN ${vis} THEN (SELECT count(*)::int FROM device_works w WHERE w.order_id = o.id) ELSE 0 END AS "worksCount",
+                CASE WHEN ${vis} THEN (SELECT count(*)::int FROM device_works w WHERE w.order_id = o.id AND ${NOT_MILEAGE_ROW}) ELSE 0 END AS "worksCount",
                 CASE WHEN ${vis} THEN ua.full_name END AS "acceptedByName"
            FROM orders o JOIN stages s ON s.id = o.stage_id LEFT JOIN users ua ON ua.id = o.accepted_by
           WHERE o.device_id = $1 ORDER BY o.created_at DESC, o.id DESC`,
@@ -306,6 +311,7 @@ equipmentRouter.post(
         orderNumber = made.orderNumbers[0];
         linkDeviceId = (await one<{ device_id: number }>('SELECT device_id FROM orders WHERE id = $1', [linkOrderId], db))!.device_id;
       }
+      if (linkDeviceId) await assertCounterNotLess(db, linkDeviceId, input.counter);
       const row = await one<{ id: number }>(
         `INSERT INTO device_works (client_id, device_id, order_id, kind, title, qty, counter, note, done_at, created_by,
                                    performer_id, amount, part_brand, part_spec, warranty_months, resource, ops, purchase_price)
@@ -335,6 +341,38 @@ equipmentRouter.delete(
     if (!w) throw new HttpError(404, 'Запись не найдена');
     if (!(w.created_by === req.user!.id || can(req.user!.role, 'orders.viewAll'))) throw forbidden('Удалить может автор записи или руководитель');
     await pool.query('DELETE FROM device_works WHERE id = $1', [id]);
+    broadcast('changed', { scopes: ['clients', 'orders'] });
+    res.json({ ok: true });
+  }),
+);
+
+/**
+ * Дубль техники (завели второй раз): переносит заявки, журнал и проверки на основную запись и удаляет дубль.
+ * Только внутри одной организации; недостающие серийный номер, номер и место берутся из дубля.
+ */
+equipmentRouter.post(
+  '/devices/:id/merge',
+  requirePermission('clients.edit'),
+  h(async (req, res) => {
+    const id = intParam(req.params.id);
+    const intoId = intParam(String(req.body?.intoId));
+    if (id === intoId) throw new HttpError(400, 'Выберите другую технику');
+    await tx(async (db) => {
+      const pair = await many<{ id: number; client_id: number }>('SELECT id, client_id FROM devices WHERE id = ANY($1) FOR UPDATE', [[id, intoId]], db);
+      if (pair.length !== 2) throw new HttpError(404, 'Техника не найдена');
+      if (pair[0].client_id !== pair[1].client_id) throw new HttpError(400, 'Объединять можно технику одной организации');
+      await db.query(
+        `UPDATE devices t SET serial = coalesce(t.serial, d.serial), inventory_no = coalesce(t.inventory_no, d.inventory_no),
+                location = coalesce(t.location, d.location), user_contact_id = coalesce(t.user_contact_id, d.user_contact_id), updated_at = now()
+           FROM devices d WHERE t.id = $2 AND d.id = $1`,
+        [id, intoId],
+      );
+      await db.query('UPDATE orders SET device_id = $2 WHERE device_id = $1', [id, intoId]);
+      await db.query('UPDATE device_works SET device_id = $2 WHERE device_id = $1', [id, intoId]);
+      await db.query('UPDATE device_inspections SET device_id = $2 WHERE device_id = $1', [id, intoId]);
+      await db.query('UPDATE devices SET parent_id = $2 WHERE parent_id = $1', [id, intoId]);
+      await db.query('DELETE FROM devices WHERE id = $1', [id]);
+    });
     broadcast('changed', { scopes: ['clients', 'orders'] });
     res.json({ ok: true });
   }),
@@ -468,6 +506,7 @@ equipmentRouter.post(
     const items = input.items.map((i) => ({ title: i.title, done: i.done, ...(i.comment?.trim() ? { comment: i.comment.trim() } : {}) }));
     const done = items.filter((i) => i.done).length;
     const row = await tx(async (db) => {
+      await assertCounterNotLess(db, input.deviceId, counter);
       const r = await db.query(
         `INSERT INTO device_inspections (client_id, device_id, kind, performer_id, person_name, person_phone, counter, note, items, task_id)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
