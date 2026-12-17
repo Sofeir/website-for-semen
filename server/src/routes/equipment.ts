@@ -357,6 +357,8 @@ equipmentRouter.post(
     const id = intParam(req.params.id);
     const intoId = intParam(String(req.body?.intoId));
     if (id === intoId) throw new HttpError(400, 'Выберите другую технику');
+    await assertDeviceVisible(req.user!, id);
+    await assertDeviceVisible(req.user!, intoId);
     await tx(async (db) => {
       const pair = await many<{ id: number; client_id: number }>('SELECT id, client_id FROM devices WHERE id = ANY($1) FOR UPDATE', [[id, intoId]], db);
       if (pair.length !== 2) throw new HttpError(404, 'Техника не найдена');
