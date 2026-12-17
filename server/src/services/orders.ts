@@ -1,6 +1,7 @@
 import {
   can,
   formatOrderNumber,
+  normalizeCartridgeModel,
   type AdvanceOrderInput,
   type ReopenOrderInput,
   type IntakeInput,
@@ -171,6 +172,8 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
   const orderNumbers: string[] = [];
   for (const item of input.devices) {
     const dv = item.device;
+    // Модель картриджа хранится одним видом: заглавные английские, без пробелов (схема уже проверила, что так можно)
+    if (item.cartridge && !dv.modelId && dv.modelText) dv.modelText = normalizeCartridgeModel(dv.modelText);
     let deviceId: number;
     if (dv.id) {
       const existing = await one<{ id: number }>(

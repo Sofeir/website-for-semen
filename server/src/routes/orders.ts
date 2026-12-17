@@ -4,11 +4,13 @@ import {
   agreedSchema,
   can,
   intakeSchema,
+  orderEditSchema,
   reassignOrderSchema,
   reopenOrderSchema,
   stepBackOrderSchema,
   type Contact,
   type DeviceWork,
+  type OrderChange,
   type OrderDetail,
 } from '@sd/shared';
 import { many, one, pool, tx } from '../db/pool';
@@ -29,6 +31,7 @@ import {
 import { CARTRIDGE_DEVICE_TYPE, DEVICE_SELECT, DEVICE_TITLE, likeEscape, NOT_MILEAGE_ROW, ORDER_SELECT, orderAccess, TASK_SELECT, WORK_SELECT } from '../services/sql';
 import { assertOrderVisible } from '../services/access';
 import { requestTaskClose } from '../services/tasks';
+import { editOrder, logOrderChanges, show } from '../services/orderEdit';
 
 export const ordersRouter = Router();
 
@@ -193,7 +196,7 @@ ordersRouter.get(
     await assertOrderVisible(req.user!, id);
     const raw = (await one(`SELECT * FROM orders WHERE id = $1`, [id]))!;
     const stages = await activeStages(pool);
-    const [device, history, attachments, acts, tasks, accepted, contact, works] = await Promise.all([
+    const [device, history, attachments, acts, tasks, accepted, contact, works, changes] = await Promise.all([
       one(`${DEVICE_SELECT} WHERE d.id = $1`, [raw.device_id]),
       many(
         `SELECT h.id, h.kind, h.stage_id AS "stageId", s.name AS "stageName", s.code AS "stageCode",
@@ -227,6 +230,11 @@ ordersRouter.get(
           )
         : Promise.resolve(null),
       many<DeviceWork>(`${WORK_SELECT} WHERE w.order_id = $1 ORDER BY w.done_at, w.id`, [id]),
+      many<OrderChange>(
+        `SELECT c.id, c.label, c.old_value AS "oldValue", c.new_value AS "newValue", u.full_name AS "userName", c.created_at AS "createdAt"
+           FROM order_changes c LEFT JOIN users u ON u.id = c.user_id WHERE c.order_id = $1 ORDER BY c.id DESC`,
+        [id],
+      ),
     ]);
     const next = nextStageFor(stages, raw.stage_id, device.deviceType);
     // Передал заявку не тому: пока она у адресата, передавший может передать её заново
@@ -243,6 +251,7 @@ ordersRouter.get(
       ...order,
       device,
       faultIds: raw.fault_ids,
+      faultText: raw.fault_text,
       appearance: raw.appearance,
       appearanceNote: raw.appearance_note,
       kit: raw.kit,
@@ -263,6 +272,7 @@ ordersRouter.get(
       canReopen:
         Boolean(raw.issued_at) &&
         (can(req.user!.role, 'orders.advanceAny') || raw.responsible_id === req.user!.id || raw.accepted_by === req.user!.id),
+      changes,
       comment: raw.comment,
       estimatedCost: raw.estimated_cost,
       acceptedByName: accepted?.full_name ?? null,
@@ -368,40 +378,37 @@ ordersRouter.put(
   '/orders/:id/agreed',
   h(async (req, res) => {
     const id = intParam(req.params.id);
-    const raw = await one<{ responsible_id: number | null }>('SELECT responsible_id FROM orders WHERE id = $1', [id]);
-    if (!raw) throw new HttpError(404, 'Заявка не найдена');
-    if (!(can(req.user!.role, 'orders.assign') || raw.responsible_id === req.user!.id)) {
-      throw new HttpError(403, 'Править согласованное может ответственный или руководитель');
-    }
     const input = parse(agreedSchema, req.body);
-    await pool.query(
-      `UPDATE orders SET agreed_term = $2, agreed_sum = $3, agreed_note = $4,
-              agreed_purchase = CASE WHEN $5::boolean THEN $6::numeric ELSE agreed_purchase END, updated_at = now() WHERE id = $1`,
-      [id, input.agreedTerm, input.agreedSum ?? null, input.agreedNote ?? null, input.agreedPurchase !== undefined, input.agreedPurchase ?? null],
-    );
+    await tx(async (db) => {
+      await assertOrderVisible(req.user!, id, db);
+      const old = await one<Record<string, any>>('SELECT agreed_term, agreed_sum, agreed_note, agreed_purchase FROM orders WHERE id = $1 FOR UPDATE', [id], db);
+      if (!old) throw new HttpError(404, 'Заявка не найдена');
+      await db.query(
+        `UPDATE orders SET agreed_term = $2, agreed_sum = $3, agreed_note = $4,
+                agreed_purchase = CASE WHEN $5::boolean THEN $6::numeric ELSE agreed_purchase END, updated_at = now() WHERE id = $1`,
+        [id, input.agreedTerm, input.agreedSum ?? null, input.agreedNote ?? null, input.agreedPurchase !== undefined, input.agreedPurchase ?? null],
+      );
+      const num = (v: unknown) => (v == null ? null : show(Number(v)));
+      await logOrderChanges(db, id, req.user!.id, [
+        { field: 'agreedTerm', label: 'Согласовано: срок', oldValue: show(old.agreed_term), newValue: show(input.agreedTerm) },
+        { field: 'agreedSum', label: 'Согласовано: сумма', oldValue: num(old.agreed_sum), newValue: num(input.agreedSum) },
+        { field: 'agreedNote', label: 'Согласовано: разговор с клиентом', oldValue: show(old.agreed_note), newValue: show(input.agreedNote) },
+        ...(input.agreedPurchase !== undefined
+          ? [{ field: 'agreedPurchase', label: 'Согласовано: закупка', oldValue: num(old.agreed_purchase), newValue: num(input.agreedPurchase) }]
+          : []),
+      ]);
+    });
     res.json({ ok: true });
   }),
 );
 
-/** Пароль устройства, заметки и примерная стоимость правятся без смены этапа. */
+/** Правка заявки после приёма (любой, кто её видит). Всё, что изменили, остаётся в журнале правок. */
 ordersRouter.patch(
   '/orders/:id',
   h(async (req, res) => {
     const id = intParam(req.params.id);
-    const raw = await one<{ responsible_id: number | null }>('SELECT responsible_id FROM orders WHERE id = $1', [id]);
-    if (!raw) throw new HttpError(404, 'Заявка не найдена');
-    if (!(can(req.user!.role, 'orders.assign') || raw.responsible_id === req.user!.id)) {
-      throw new HttpError(403, 'Править заявку может ответственный или руководитель');
-    }
-    const body = req.body ?? {};
-    const cost = body.estimatedCost === '' || body.estimatedCost == null ? null : Number(body.estimatedCost);
-    if (cost !== null && (!Number.isFinite(cost) || cost < 0)) throw new HttpError(400, 'Стоимость — неотрицательное число');
-    const comment = typeof body.comment === 'string' ? body.comment.trim().slice(0, 2000) || null : undefined;
-    await many(`UPDATE orders SET estimated_cost = $2, comment = coalesce($3, comment), updated_at = now() WHERE id = $1`, [
-      id,
-      cost,
-      comment ?? null,
-    ]);
-    res.json({ ok: true });
+    const input = parse(orderEditSchema, req.body);
+    const changed = await tx((db) => editOrder(db, req.user!, id, input));
+    res.json({ ok: true, changed });
   }),
 );

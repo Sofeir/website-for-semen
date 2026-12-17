@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { STAFF_ROLES } from './roles';
 import { weakPasswordReason } from './password';
+import { CARTRIDGE_MODEL_MESSAGE, CARTRIDGE_MODEL_RE, normalizeCartridgeModel } from './cartridge';
 
 const text = (max = 255) => z.string().trim().max(max);
 /** Новый пароль: от 8 символов и не из тех, что подбирают первыми. */
@@ -167,6 +168,8 @@ export const intakeSchema = z
       if (d.cartridge) {
         if (!d.device.modelId && !d.device.modelText?.trim()) {
           ctx.addIssue({ code: 'custom', path: ['devices', i, 'device', 'modelText'], message: 'Напишите модель картриджа' });
+        } else if (!d.device.modelId && !CARTRIDGE_MODEL_RE.test(normalizeCartridgeModel(d.device.modelText ?? ''))) {
+          ctx.addIssue({ code: 'custom', path: ['devices', i, 'device', 'modelText'], message: CARTRIDGE_MODEL_MESSAGE });
         }
       } else if (!d.faultIds.length && !d.faultText) {
         ctx.addIssue({ code: 'custom', path: ['devices', i, 'faultText'], message: 'Опишите неисправность' });
@@ -266,6 +269,9 @@ export const deviceWorkSchema = z
     if (!v.clientId && !v.deviceId && !v.orderId) {
       ctx.addIssue({ code: 'custom', path: ['clientId'], message: 'Не указан клиент или техника' });
     }
+    if (v.kind === 'refill' && !CARTRIDGE_MODEL_RE.test(normalizeCartridgeModel(v.title))) {
+      ctx.addIssue({ code: 'custom', path: ['title'], message: CARTRIDGE_MODEL_MESSAGE });
+    }
   });
 export type DeviceWorkInput = z.infer<typeof deviceWorkSchema>;
 
@@ -325,6 +331,23 @@ export const agreedSchema = z.object({
   agreedPurchase: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().min(0).max(10_000_000).nullable()).optional(),
 });
 export type AgreedInput = z.infer<typeof agreedSchema>;
+
+/** Правка заявки после приёма: не переданное поле остаётся как есть. Каждое изменение пишется в журнал правок. */
+export const orderEditSchema = z.object({
+  faultIds: z.array(id).max(20).optional(),
+  faultText: patchText(1000),
+  appearance: z.array(text(100)).max(40).optional(),
+  appearanceNote: patchText(500),
+  kit: z.array(text(100)).max(40).optional(),
+  kitNote: patchText(500),
+  devicePassword: patchText(200),
+  department: patchText(120),
+  comment: patchText(2000),
+  contactId: z.preprocess((v) => (v === '' || v === 0 ? null : v), z.coerce.number().int().positive().nullable()).optional(),
+  branchId: z.preprocess((v) => (v === '' || v === 0 ? null : v), z.coerce.number().int().positive().nullable()).optional(),
+  estimatedCost: z.preprocess((v) => (v === '' ? null : v), z.coerce.number().min(0).max(10_000_000).nullable()).optional(),
+});
+export type OrderEditInput = z.infer<typeof orderEditSchema>;
 
 export const advanceOrderSchema = z.object({
   toStageId: id,

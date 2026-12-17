@@ -3,6 +3,7 @@ import { Controller, useWatch, type Control, type FieldErrors, type UseFormSetVa
 import { History, Trash2 } from 'lucide-react';
 import { REFILL_OPS, REFILL_OP_LABELS, type Device, type Dictionaries, type IntakeInput } from '@sd/shared';
 import { IconButton, cx } from '@/ui/Button';
+import { CartridgeModelInput } from '@/components/CartridgeModelInput';
 import { Combobox } from '@/ui/Combobox';
 import { ChipGroup, Field, Input, RadioChips, Textarea, formStyles } from '@/ui/Form';
 import s from './Intake.module.css';
@@ -19,6 +20,8 @@ interface Props {
   canRemove: boolean;
   onRemove: () => void;
   total: number;
+  /** Выбранная организация: под полем модели картриджа показываем, что у неё уже проходило. */
+  clientId?: number | null;
 }
 
 /** Блок одной единицы техники: каскад «тип → марка → модель», неисправность, внешний вид, комплектность. */
@@ -34,6 +37,7 @@ export function DeviceSection({
   canRemove,
   onRemove,
   total,
+  clientId,
 }: Props) {
   const path = `devices.${index}` as const;
   const typeId = useWatch({ control, name: `${path}.device.deviceTypeId` });
@@ -144,17 +148,16 @@ export function DeviceSection({
                   control={control}
                   name={`${path}.device.modelText`}
                   render={({ field }) => (
-                    <Input
+                    <CartridgeModelInput
                       {...cp}
+                      clientId={clientId}
                       value={field.value ?? ''}
-                      onChange={(e) => {
-                        field.onChange(e.target.value);
+                      onChange={(v) => {
+                        field.onChange(v);
                         setValue(`${path}.device.modelId`, null);
                         resetExisting();
                       }}
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="Например: CF259A"
+                      placeholder="Только английские заглавные, без пробелов: CF259A"
                     />
                   )}
                 />

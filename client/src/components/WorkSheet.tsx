@@ -9,6 +9,7 @@ import { ErrorBox } from '@/ui/Display';
 import { cx } from '@/ui/Button';
 import { ChipGroup, Field, Input, Select, Textarea, formStyles } from '@/ui/Form';
 import { Sheet } from '@/ui/Sheet';
+import { CartridgeModelInput } from '@/components/CartridgeModelInput';
 import { useToast } from '@/ui/Toast';
 import { UserSelect } from './Pickers';
 import s from './WorkSheet.module.css';
@@ -195,13 +196,17 @@ export function WorkSheet({
         )}
         <div className={formStyles.grid2}>
           <Field label={kind === 'refill' ? 'Модель картриджа' : 'Наименование'} className={formStyles.span2}>
-            <Input
-              value={what}
-              onChange={(e) => setWhat(e.target.value)}
-              placeholder={kind === 'refill' ? 'Например: CF259A' : kind === 'part' ? 'Например: оперативная память' : 'Например: чистка от пыли'}
-              data-autofocus
-              maxLength={200}
-            />
+            {kind === 'refill' ? (
+              <CartridgeModelInput value={what} onChange={setWhat} clientId={target.clientId} placeholder="Например: CF259A" data-autofocus />
+            ) : (
+              <Input
+                value={what}
+                onChange={(e) => setWhat(e.target.value)}
+                placeholder={kind === 'part' ? 'Например: оперативная память' : 'Например: чистка от пыли'}
+                data-autofocus
+                maxLength={200}
+              />
+            )}
           </Field>
           <Field label="Кто делал">
             <UserSelect value={performerId} onChange={(e) => setPerformerId(e.target.value)} />

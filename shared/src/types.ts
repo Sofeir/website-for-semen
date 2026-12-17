@@ -298,9 +298,23 @@ export interface ActBrief {
   deviceTitle: string;
 }
 
+/** Запись журнала правок заявки: только чтение. */
+export interface OrderChange {
+  id: number;
+  label: string;
+  oldValue: string | null;
+  newValue: string | null;
+  userName: string | null;
+  createdAt: string;
+}
+
 export interface OrderDetail extends OrderListItem {
+  /** Журнал правок после приёма: новые сверху, менять и удалять записи нельзя. */
+  changes: OrderChange[];
   device: Device;
   faultIds: number[];
+  /** Описание неисправности без типовых пунктов: его и правят. */
+  faultText: string | null;
   appearance: string[];
   appearanceNote: string | null;
   kit: string[];

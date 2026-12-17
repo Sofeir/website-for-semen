@@ -8,6 +8,7 @@ import {
   inspectionKindOf,
   inspectionSchema,
   intakeSchema,
+  normalizeCartridgeModel,
   type Device,
   type DeviceVisit,
   type DeviceWork,
@@ -252,11 +253,33 @@ equipmentRouter.get(
   }),
 );
 
+/** Модели картриджей, которые у организации уже проходили (по записям о заправке и картриджам в заявках), чтобы не вводить заново. */
+equipmentRouter.get(
+  '/clients/:id/cartridge-models',
+  requirePermission('workspace.view'),
+  h(async (req, res) => {
+    const id = intParam(req.params.id);
+    await assertClientWorksVisible(req.user!, id);
+    const rows = await many<{ model: string; count: number }>(
+      `SELECT model, sum(n)::int AS count FROM (
+         SELECT upper(regexp_replace(w.title, '\\s+', '', 'g')) AS model, w.qty AS n FROM device_works w WHERE w.client_id = $1 AND w.kind = 'refill'
+         UNION ALL
+         SELECT upper(regexp_replace(coalesce(m.name, d.model_text, ''), '\\s+', '', 'g')), 0 FROM devices d
+           JOIN device_types dt ON dt.id = d.device_type_id LEFT JOIN models m ON m.id = d.model_id
+          WHERE d.client_id = $1 AND dt.name = 'Картридж'
+       ) t WHERE model <> '' GROUP BY model ORDER BY sum(n) DESC, model LIMIT 40`,
+      [id],
+    );
+    res.json(rows);
+  }),
+);
+
 equipmentRouter.post(
   '/works',
   requirePermission('workspace.view'),
   h(async (req, res) => {
     const input = parse(deviceWorkSchema, req.body);
+    if (input.kind === 'refill') input.title = normalizeCartridgeModel(input.title);
     let clientId = input.clientId ?? null;
     let deviceId = input.deviceId ?? null;
     const orderId = input.orderId ?? null;
