@@ -30,6 +30,18 @@ describe('правка заявки и журнал правок', () => {
     expect((await kataev.get(`/api/orders/${id}`)).body.changes).toHaveLength(3);
   });
 
+  it('пароль устройства в журнал не попадает', async () => {
+    const admin = await loginAs('golenkov');
+    const { users } = await dict();
+    const id = await intakeLaptop(admin, users.kataev, '+7 900 000-00-04');
+    expect((await admin.patch(`/api/orders/${id}`, { devicePassword: 'Секрет-123' })).status).toBe(200);
+    const o = (await admin.get(`/api/orders/${id}`)).body;
+    expect(o.devicePassword).toBe('Секрет-123');
+    const log = JSON.stringify(o.changes);
+    expect(log).not.toContain('Секрет');
+    expect(o.changes.find((c: { label: string }) => c.label === 'Пароль устройства').newValue).toBe('изменён');
+  });
+
   it('чужой филиал и чужой сотрудник в заявку не попадают', async () => {
     const admin = await loginAs('golenkov');
     const { users } = await dict();

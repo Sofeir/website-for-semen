@@ -61,7 +61,12 @@ export async function editOrder(db: Db, actor: Actor, id: number, input: OrderEd
 
   for (const [key, column, label] of TEXT_FIELDS) {
     const v = input[key];
-    if (v !== undefined) set(column, v, key, label, show(raw[column]), show(v));
+    if (v === undefined) continue;
+    // Пароль в журнал не пишем: записи там нельзя стереть. Остаётся только факт, что пароль меняли.
+    if (key === 'devicePassword') {
+      const changed = show(raw[column]) !== show(v);
+      if (changed) set(column, v, key, label, raw[column] ? 'задан' : null, v ? 'изменён' : 'убран');
+    } else set(column, v, key, label, show(raw[column]), show(v));
   }
   for (const [key, column, label] of LIST_FIELDS) {
     const v = input[key];
