@@ -16,7 +16,7 @@ import {
   UserRound,
   Users,
 } from 'lucide-react';
-import { formatPhone, inspectionKindOf, type Branch, type Contact, type FleetRowDto } from '@sd/shared';
+import { formatPhone, inspectionKindOf, type Branch, type Contact, type FleetRowDto, isCartridgeType } from '@sd/shared';
 import { useAuth } from '@/app/auth';
 import { useConfirm } from '@/ui/Confirm';
 import { api, ApiError } from '@/api/http';
@@ -110,7 +110,7 @@ export default function ClientPage() {
   const visibleOrders = c.orders.filter(
     (o) =>
       (!branchFilter || String(o.branchId ?? 0) === branchFilter) &&
-      (orderKind === 'all' || (orderKind === 'cartridge') === (o.deviceType === 'Картридж')) &&
+      (orderKind === 'all' || (orderKind === 'cartridge') === isCartridgeType(o.deviceType)) &&
       (!oq || [o.number, o.deviceTitle, o.serial, o.fault].some((v) => v?.toLowerCase().includes(oq))),
   );
   const totals = fleetTotals(c.fleet);
@@ -170,8 +170,8 @@ export default function ClientPage() {
   };
 
   // Картриджи копятся десятками и тонут среди техники: у них своя вкладка.
-  const cartridges = c.devices.filter((d) => d.deviceType === 'Картридж');
-  const equipment = c.devices.filter((d) => d.deviceType !== 'Картридж');
+  const cartridges = c.devices.filter((d) => isCartridgeType(d.deviceType));
+  const equipment = c.devices.filter((d) => !isCartridgeType(d.deviceType));
   const deviceList = (list: typeof c.devices, empty: string) =>
     list.length ? (
       <ul className={s.devices}>

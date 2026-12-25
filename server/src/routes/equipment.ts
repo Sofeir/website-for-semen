@@ -14,6 +14,7 @@ import {
   type DeviceWork,
   type Inspection,
   type VisitDevice,
+  DRUM_UNIT_TYPE,
 } from '@sd/shared';
 import { many, one, pool, tx } from '../db/pool';
 import { forbidden, h, HttpError, intParam, parse } from '../lib/http';
@@ -260,15 +261,18 @@ equipmentRouter.get(
   h(async (req, res) => {
     const id = intParam(req.params.id);
     await assertClientWorksVisible(req.user!, id);
+    const type = req.query.type === DRUM_UNIT_TYPE ? DRUM_UNIT_TYPE : 'Картридж';
     const rows = await many<{ model: string; count: number }>(
       `SELECT model, sum(n)::int AS count FROM (
-         SELECT upper(regexp_replace(w.title, '\\s+', '', 'g')) AS model, w.qty AS n FROM device_works w WHERE w.client_id = $1 AND w.kind = 'refill'
+         SELECT upper(regexp_replace(w.title, '\\s+', '', 'g')) AS model, w.qty AS n FROM device_works w
+           LEFT JOIN devices wd ON wd.id = w.device_id LEFT JOIN device_types wdt ON wdt.id = wd.device_type_id
+          WHERE w.client_id = $1 AND w.kind = 'refill' AND coalesce(wdt.name, 'Картридж') = $2
          UNION ALL
          SELECT upper(regexp_replace(coalesce(m.name, d.model_text, ''), '\\s+', '', 'g')), 0 FROM devices d
            JOIN device_types dt ON dt.id = d.device_type_id LEFT JOIN models m ON m.id = d.model_id
-          WHERE d.client_id = $1 AND dt.name = 'Картридж'
+          WHERE d.client_id = $1 AND dt.name = $2
        ) t WHERE model <> '' GROUP BY model ORDER BY sum(n) DESC, model LIMIT 40`,
-      [id],
+      [id, type],
     );
     res.json(rows);
   }),

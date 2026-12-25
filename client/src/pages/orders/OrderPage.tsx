@@ -16,7 +16,7 @@ import {
   Undo2,
   Wrench,
 } from 'lucide-react';
-import { REFILL_OP_LABELS, WORK_KIND_LABELS, formatMoney, formatPhone, type RefillOp } from '@sd/shared';
+import { REFILL_OP_LABELS, WORK_KIND_LABELS, formatMoney, formatPhone, type RefillOp, isCartridgeType } from '@sd/shared';
 import { api, ApiError } from '@/api/http';
 import { useAuth, useMe } from '@/app/auth';
 import { useDictionaries, useInvalidate, useOrder } from '@/api/queries';
@@ -37,7 +37,6 @@ import { Button, ButtonLink, IconButton, cx } from '@/ui/Button';
 import { Card, CardHead, DescList, EmptyState, ErrorBox, NumberTag, Pill, Plate, Spinner, StagePill } from '@/ui/Display';
 import { Field, Input, Textarea, formStyles } from '@/ui/Form';
 import { Sheet } from '@/ui/Sheet';
-import { CARTRIDGE_TYPE } from '@/lib/stages';
 import { useToast } from '@/ui/Toast';
 import s from './OrderPage.module.css';
 import { DocLink } from '@/components/FileViewer';
@@ -99,7 +98,7 @@ export default function OrderPage() {
   // Передал не тому: передавший заменяет адресата, пока заявка у того; это видно всем, кто передавал
   const canFixHandover = !isIssued && o.handedOverByMe;
   // Картриджам акт не нужен: предупреждения «акта нет» при выдаче им не показываем
-  const target = { ...o, hasAct: o.acts.length > 0 || o.device.deviceType === CARTRIDGE_TYPE };
+  const target = { ...o, hasAct: o.acts.length > 0 || isCartridgeType(o.device.deviceType) };
   // Срок этапа живёт в задаче этапа: правят его там (сотрудник — пока не просрочено, директор — всегда)
   const stageTask = o.tasks.find((t) => t.isStageTask && t.status === 'open');
   // Править заявку и согласованное может любой, кто её видит: все правки пишутся в историю изменений

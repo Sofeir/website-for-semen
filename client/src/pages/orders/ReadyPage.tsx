@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
+import { isCartridgeType } from '@sd/shared';
 import { useSearchParams } from 'react-router-dom';
 import { PackageCheck } from 'lucide-react';
 import { useDictionaries, useOrders } from '@/api/queries';
 import { useDocumentTitle, useIsMobile } from '@/lib/hooks';
-import { CARTRIDGE_TYPE } from '@/lib/stages';
 import { BulkIssueSheet } from '@/components/BulkIssueSheet';
 import { OrderRow } from '@/components/OrderRow';
 import { Button } from '@/ui/Button';
@@ -40,8 +40,8 @@ export default function ReadyPage() {
   const byKind = useMemo(
     () => ({
       all,
-      equipment: all.filter((o) => o.deviceType !== CARTRIDGE_TYPE),
-      cartridges: all.filter((o) => o.deviceType === CARTRIDGE_TYPE),
+      equipment: all.filter((o) => !isCartridgeType(o.deviceType)),
+      cartridges: all.filter((o) => isCartridgeType(o.deviceType)),
     }),
     [all],
   );

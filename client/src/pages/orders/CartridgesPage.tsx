@@ -2,14 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Printer, Search } from 'lucide-react';
 import type { OrderListItem } from '@sd/shared';
-import { pluralRu } from '@sd/shared';
+import { pluralRu, DRUM_UNIT_TYPE } from '@sd/shared';
 import { useOrders } from '@/api/queries';
 import { useDebounced, useDocumentTitle } from '@/lib/hooks';
 import { BulkIssueSheet } from '@/components/BulkIssueSheet';
 import { OrderRow } from '@/components/OrderRow';
 import { Accordion, Card, EmptyState, ErrorBox, PageHeader, Spinner, Tabs } from '@/ui/Display';
 import { Button } from '@/ui/Button';
-import { Checkbox, Input } from '@/ui/Form';
+import { Checkbox, Input, Select } from '@/ui/Form';
 import s from './Cartridges.module.css';
 
 type Status = 'new' | 'work' | 'ready' | 'issued';
@@ -44,7 +44,8 @@ export default function CartridgesPage() {
   const dq = useDebounced(q.trim(), 250);
   const orders = useOrders({ type: 'cartridge', q: dq, issued: 'all', sort: 'old', limit: 500 });
 
-  const all = orders.data ?? [];
+  const [type, setType] = useState('');
+  const all = useMemo(() => (orders.data ?? []).filter((o) => !type || o.deviceType === type), [orders.data, type]);
   const byStatus = useMemo(
     () => ({
       new: all.filter((o) => !o.issuedAt && Date.now() - new Date(o.createdAt).getTime() < FRESH_MS),
@@ -117,6 +118,11 @@ export default function CartridgesPage() {
           onChange={(e) => setQ(e.target.value)}
           className={s.search}
         />
+        <Select aria-label="Что показывать" value={type} onChange={(e) => setType(e.target.value)}>
+          <option value="">Картриджи и Drum Unit</option>
+          <option value="Картридж">Только картриджи</option>
+          <option value={DRUM_UNIT_TYPE}>Только Drum Unit</option>
+        </Select>
       </div>
 
       {orders.isError ? (
@@ -126,7 +132,7 @@ export default function CartridgesPage() {
       ) : !groups.length ? (
         <Card>
           <EmptyState icon={<Printer />} title="Картриджей нет">
-            {dq ? 'По такому запросу ничего не нашли.' : 'Здесь появляются заявки на заправку картриджей: их принимают в «Приёме», тип техники «Картридж».'}
+            {dq ? 'По такому запросу ничего не нашли.' : 'Здесь появляются заявки на заправку картриджей: их принимают в «Приёме», тип техники «Картридж» или «Drum Unit».'}
           </EmptyState>
         </Card>
       ) : (

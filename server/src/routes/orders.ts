@@ -28,7 +28,7 @@ import {
   stepBackOrder,
   prevStageFor,
 } from '../services/orders';
-import { CARTRIDGE_DEVICE_TYPE, DEVICE_SELECT, DEVICE_TITLE, likeEscape, NOT_MILEAGE_ROW, ORDER_SELECT, orderAccess, TASK_SELECT, WORK_SELECT } from '../services/sql';
+import { CARTRIDGE_TYPES_SQL, DEVICE_SELECT, DEVICE_TITLE, likeEscape, NOT_MILEAGE_ROW, ORDER_SELECT, orderAccess, TASK_SELECT, WORK_SELECT } from '../services/sql';
 import { assertOrderVisible } from '../services/access';
 import { requestTaskClose } from '../services/tasks';
 import { editOrder, logOrderChanges, show } from '../services/orderEdit';
@@ -152,8 +152,8 @@ ordersRouter.get(
     if (req.query.client) add((p) => `o.client_id = ${p}`, Number(req.query.client));
     if (req.query.branch) add((p) => `o.branch_id = ${p}`, Number(req.query.branch));
     // type: cartridge — только заявки на картриджи, equipment — всё остальное
-    if (req.query.type === 'cartridge') add((p) => `dt.name = ${p}`, CARTRIDGE_DEVICE_TYPE);
-    else if (req.query.type === 'equipment') add((p) => `dt.name <> ${p}`, CARTRIDGE_DEVICE_TYPE);
+    if (req.query.type === 'cartridge') where.push(`dt.name IN ${CARTRIDGE_TYPES_SQL}`);
+    else if (req.query.type === 'equipment') where.push(`dt.name NOT IN ${CARTRIDGE_TYPES_SQL}`);
     if (req.query.overdue === '1') where.push(`o.stage_due_at < now() AND NOT s.is_final`);
     // По умолчанию выданные показываем только за последние 14 дней, чтобы список не разрастался.
     if (req.query.issued === 'all') {

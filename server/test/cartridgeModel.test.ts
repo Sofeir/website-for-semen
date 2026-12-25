@@ -21,7 +21,7 @@ describe('модель картриджа', () => {
       s.post('/api/intake', {
         clientKind: 'person',
         newClient: { kind: 'person', name: 'Картриджный Клиент', phone: '+7 900 800-00-01' },
-        devices: [{ device: { deviceTypeId: type, modelText: model }, cartridge: true, qty: 2, refillOps: ['reload', 'cleaning', 'drum_unit'] }],
+        devices: [{ device: { deviceTypeId: type, modelText: model }, cartridge: true, qty: 2, refillOps: ['reload', 'cleaning'] }],
         responsibleId: users.kataev,
         dueAt: inDays(1),
       });
@@ -33,7 +33,7 @@ describe('модель картриджа', () => {
     const saved = (await pool.query('SELECT model_text FROM devices d JOIN orders o ON o.device_id = d.id WHERE o.id = $1', [ok.body.orderIds[0]])).rows[0];
     expect(saved.model_text).toBe('CF259A');
     const ops = (await pool.query('SELECT ops FROM device_works WHERE order_id = $1', [ok.body.orderIds[0]])).rows[0].ops;
-    expect(ops).toEqual(['reload', 'cleaning', 'drum_unit']);
+    expect(ops).toEqual(['reload', 'cleaning']);
 
     // заправка из карточки клиента тоже хранит модель одним видом
     const work = (title: string) => s.post('/api/works', { clientId, kind: 'refill', title, qty: 3, ops: ['refill'] });
@@ -43,5 +43,29 @@ describe('модель картриджа', () => {
     const list = (await s.get(`/api/clients/${clientId}/cartridge-models`)).body as { model: string; count: number }[];
     expect(list.map((m) => m.model)).toEqual(expect.arrayContaining(['CF259A', 'TK1150']));
     expect(list.find((m) => m.model === 'CF259A')!.count).toBe(2);
+  });
+
+  it('Drum Unit — отдельный тип: принимается как картридж, но со своим списком моделей', async () => {
+    const s = await loginAs('golenkov');
+    const { users } = await dict();
+    const type = (await pool.query(`SELECT id FROM device_types WHERE name = 'Drum Unit'`)).rows[0].id as number;
+    const made = await s.post('/api/intake', {
+      clientKind: 'person',
+      newClient: { kind: 'person', name: 'Драмов Пётр', phone: '+7 900 800-00-02' },
+      devices: [{ device: { deviceTypeId: type, modelText: 'dr-2335' }, cartridge: true, qty: 1, refillOps: ['cleaning'] }],
+      responsibleId: users.kataev,
+      dueAt: inDays(1),
+    });
+    expect(made.status).toBe(201);
+    const id = made.body.orderIds[0] as number;
+    const order = (await pool.query('SELECT client_id, fault_text, st.code FROM orders o JOIN stages st ON st.id = o.stage_id WHERE o.id = $1', [id])).rows[0];
+    expect(order).toMatchObject({ code: 'repair', fault_text: 'Drum Unit: 1 шт.' });
+
+    const listed = (await s.get('/api/orders?type=cartridge&limit=500')).body as { id: number }[];
+    expect(listed.map((o) => o.id)).toContain(id);
+    const models = async (query: string) =>
+      ((await s.get(`/api/clients/${order.client_id}/cartridge-models${query}`)).body as { model: string }[]).map((m) => m.model);
+    expect(await models('?type=Drum%20Unit')).toEqual(['DR-2335']);
+    expect(await models('')).toEqual([]);
   });
 });

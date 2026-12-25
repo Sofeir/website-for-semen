@@ -1,3 +1,4 @@
+import { CARTRIDGE_TYPES } from '@sd/shared';
 /** Общие SQL-фрагменты для списков: одинаковые поля в заявках, задачах, карточке клиента. */
 
 /**
@@ -14,16 +15,16 @@ export const TASK_OVERDUE = `(t.status = 'open' AND (t.due_at < now() OR t.was_o
  * Задача не относится к заявке на картриджи. Картриджей много, и их задачи этапов закрывали бы всё в «Задачах», «Сегодня» и календаре.
  * Сами заявки на картриджи остаются в «Заявках» и на странице «Картриджи». Для псевдонима `t`.
  */
-export const CARTRIDGE_DEVICE_TYPE = 'Картридж';
+export const CARTRIDGE_TYPES_SQL = `(${CARTRIDGE_TYPES.map((t) => `'${t}'`).join(', ')})`;
 export const TASK_NOT_CARTRIDGE = `NOT EXISTS (SELECT 1 FROM orders co JOIN devices cd ON cd.id = co.device_id JOIN device_types cdt ON cdt.id = cd.device_type_id
-   WHERE co.id = t.order_id AND cdt.name = '${CARTRIDGE_DEVICE_TYPE}')`;
+   WHERE co.id = t.order_id AND cdt.name IN ${CARTRIDGE_TYPES_SQL})`;
 
 /** То же для заявки (псевдоним `o`): заявка не на картриджи. Подходит там, где нет присоединённого типа техники. */
 export const ORDER_NOT_CARTRIDGE = `NOT EXISTS (SELECT 1 FROM devices cd2 JOIN device_types cdt2 ON cdt2.id = cd2.device_type_id
-   WHERE cd2.id = o.device_id AND cdt2.name = '${CARTRIDGE_DEVICE_TYPE}')`;
+   WHERE cd2.id = o.device_id AND cdt2.name IN ${CARTRIDGE_TYPES_SQL})`;
 /** Заявка на картриджи (псевдоним `o`). */
 export const ORDER_IS_CARTRIDGE = `EXISTS (SELECT 1 FROM devices cd3 JOIN device_types cdt3 ON cdt3.id = cd3.device_type_id
-   WHERE cd3.id = o.device_id AND cdt3.name = '${CARTRIDGE_DEVICE_TYPE}')`;
+   WHERE cd3.id = o.device_id AND cdt3.name IN ${CARTRIDGE_TYPES_SQL})`;
 
 export const DEVICE_TITLE =`concat_ws(' ', dt.name, coalesce(b.name, d.brand_text), coalesce(m.name, d.model_text))`;
 
