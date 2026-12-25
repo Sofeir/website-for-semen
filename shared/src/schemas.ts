@@ -108,6 +108,20 @@ export const deviceSchema = z.object({
 });
 export type DeviceInput = z.infer<typeof deviceSchema>;
 
+/** Из чего состояла заправка картриджа. */
+export const REFILL_OPS = ['refill', 'reload', 'cleaning', 'drum', 'drum_unit', 'roller', 'chip', 'blade'] as const;
+export type RefillOp = (typeof REFILL_OPS)[number];
+export const REFILL_OP_LABELS: Record<RefillOp, string> = {
+  refill: 'Заправка',
+  reload: 'Перезаправка',
+  cleaning: 'Чистка',
+  drum: 'Замена фотобарабана',
+  drum_unit: 'Drum Unit',
+  roller: 'Замена ролика заряда',
+  chip: 'Замена чипа',
+  blade: 'Замена ракеля',
+};
+
 export const intakeDeviceSchema = z.object({
   device: deviceSchema,
   faultIds: z.array(id).max(20).default([]),
@@ -123,7 +137,7 @@ export const intakeDeviceSchema = z.object({
   /** Приём картриджей упрощённой формой: модель, количество и что делали. Заправка записывается в работы. */
   cartridge: z.boolean().optional(),
   qty: z.coerce.number().int().min(1, 'Минимум 1').max(999, 'Не больше 999').default(1),
-  refillOps: z.array(z.enum(['refill', 'drum', 'roller', 'chip', 'blade'])).default(['refill']),
+  refillOps: z.array(z.enum(REFILL_OPS)).default(['refill']),
   refillAmount: z.preprocess((v) => (v === '' || v == null ? null : v), z.coerce.number().min(0).max(10_000_000).nullable()).optional(),
 });
 export type IntakeDeviceInput = z.infer<typeof intakeDeviceSchema>;
@@ -196,17 +210,6 @@ export const contactSchema = z.object({
   position: optionalText(120),
 });
 export type ContactInput = z.infer<typeof contactSchema>;
-
-/** Из чего состояла заправка картриджа. */
-export const REFILL_OPS = ['refill', 'drum', 'roller', 'chip', 'blade'] as const;
-export type RefillOp = (typeof REFILL_OPS)[number];
-export const REFILL_OP_LABELS: Record<RefillOp, string> = {
-  refill: 'Заправка',
-  drum: 'Замена фотобарабана',
-  roller: 'Замена ролика заряда',
-  chip: 'Замена чипа',
-  blade: 'Замена ракеля',
-};
 
 export const WORK_KINDS = ['refill', 'part', 'repair', 'service'] as const;
 export type WorkKind = (typeof WORK_KINDS)[number];

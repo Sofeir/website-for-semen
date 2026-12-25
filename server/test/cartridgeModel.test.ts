@@ -21,7 +21,7 @@ describe('модель картриджа', () => {
       s.post('/api/intake', {
         clientKind: 'person',
         newClient: { kind: 'person', name: 'Картриджный Клиент', phone: '+7 900 800-00-01' },
-        devices: [{ device: { deviceTypeId: type, modelText: model }, cartridge: true, qty: 2, refillOps: ['refill'] }],
+        devices: [{ device: { deviceTypeId: type, modelText: model }, cartridge: true, qty: 2, refillOps: ['reload', 'cleaning', 'drum_unit'] }],
         responsibleId: users.kataev,
         dueAt: inDays(1),
       });
@@ -32,6 +32,8 @@ describe('модель картриджа', () => {
     const clientId = (await pool.query('SELECT client_id FROM orders WHERE id = $1', [ok.body.orderIds[0]])).rows[0].client_id as number;
     const saved = (await pool.query('SELECT model_text FROM devices d JOIN orders o ON o.device_id = d.id WHERE o.id = $1', [ok.body.orderIds[0]])).rows[0];
     expect(saved.model_text).toBe('CF259A');
+    const ops = (await pool.query('SELECT ops FROM device_works WHERE order_id = $1', [ok.body.orderIds[0]])).rows[0].ops;
+    expect(ops).toEqual(['reload', 'cleaning', 'drum_unit']);
 
     // заправка из карточки клиента тоже хранит модель одним видом
     const work = (title: string) => s.post('/api/works', { clientId, kind: 'refill', title, qty: 3, ops: ['refill'] });
