@@ -42,6 +42,7 @@ export const DEVICE_TREE: Record<string, Record<string, string[]>> = {
   'Игровая приставка': { 'Sony PlayStation': ['PS4', 'PS5'], 'Microsoft Xbox': ['Series S', 'One'], Nintendo: ['Switch'] },
   Моноблок: { Lenovo: [], HP: [], Asus: [], Acer: [] },
   Картридж: { HP: [], Canon: [], Kyocera: [], Pantum: [], Brother: [] },
+  'Drum Unit': {},
   Фотоаппараты: { Canon: [], Nikon: [], Sony: [], Fujifilm: [] },
   Брелоки: { StarLine: [], Pandora: [], Шериф: [] },
 };

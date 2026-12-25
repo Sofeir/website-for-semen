@@ -9,6 +9,8 @@ import {
   type ReassignOrderInput,
   type Stage,
   type StepBackOrderInput,
+  DRUM_UNIT_TYPE,
+  isCartridgeType,
 } from '@sd/shared';
 import { many, one, type Db } from '../db/pool';
 import { forbidden, HttpError } from '../lib/http';
@@ -44,12 +46,10 @@ export async function activeStages(db: Db): Promise<Stage[]> {
   );
 }
 
-export const CARTRIDGE_TYPE = 'Картридж';
-
 /** Картриджи с директором не согласуют: для них этап «Согласование» пропускается. */
 export function nextStageFor(stages: Stage[], currentId: number, deviceType: string | null | undefined): Stage | null {
   const next = nextStageOf(stages, currentId);
-  if (next && deviceType === CARTRIDGE_TYPE && next.code === 'approval') return nextStageOf(stages, next.id) ?? next;
+  if (next && isCartridgeType(deviceType) && next.code === 'approval') return nextStageOf(stages, next.id) ?? next;
   return next;
 }
 
@@ -70,7 +70,7 @@ export function prevStageFor(stages: Stage[], currentId: number, deviceType: str
   const idx = stages.findIndex((s) => s.id === currentId);
   if (idx < 2 || stages[idx]?.isFinal) return null;
   let prev = stages[idx - 1];
-  if (deviceType === CARTRIDGE_TYPE && prev.code === 'approval') prev = stages[idx - 2];
+  if (isCartridgeType(deviceType) && prev.code === 'approval') prev = stages[idx - 2];
   return prev && stages.indexOf(prev) >= 1 ? prev : null;
 }
 
@@ -219,9 +219,10 @@ export async function createIntake(db: Db, actor: Actor, input: IntakeInput, out
     if (userContactId) await db.query('UPDATE devices SET user_contact_id = $2 WHERE id = $1', [deviceId, userContactId]);
     // Если счётчик отстал от уже занятых номеров (перенос базы, ручная правка), берём следующий свободный, а не падаем на дубле.
     // Картриджи сразу в работу (заправка), без диагностики и согласования
-    const cartridge = (await deviceTypeName(db, deviceId)) === CARTRIDGE_TYPE;
+    const typeName = await deviceTypeName(db, deviceId);
+    const cartridge = isCartridgeType(typeName);
     const startStage = cartridge ? (stages.find((s) => s.code === 'repair') ?? work) : work;
-    const faultText = item.cartridge ? `Заправка картриджей: ${item.qty} шт.` : item.faultText;
+    const faultText = item.cartridge ? `${typeName === DRUM_UNIT_TYPE ? DRUM_UNIT_TYPE : 'Заправка картриджей'}: ${item.qty} шт.` : item.faultText;
     let number = '';
     for (let attempt = 0; attempt < 50; attempt++) {
       const seq = await one<{ n: number }>(`SELECT nextval('order_number_seq') AS n`, [], db);

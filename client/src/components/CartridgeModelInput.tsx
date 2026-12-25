@@ -12,9 +12,10 @@ export function CartridgeModelInput({
   value,
   onChange,
   clientId,
+  type,
   ...rest
-}: { value: string; onChange: (v: string) => void; clientId?: number | null } & Omit<ComponentProps<typeof Input>, 'value' | 'onChange'>) {
-  const models = useCartridgeModels(clientId ?? null);
+}: { value: string; onChange: (v: string) => void; clientId?: number | null; type?: string } & Omit<ComponentProps<typeof Input>, 'value' | 'onChange'>) {
+  const models = useCartridgeModels(clientId ?? null, type);
   const list = (models.data ?? []).slice(0, 10);
   return (
     <div className="stack" style={{ gap: 'var(--s-2)' }}>

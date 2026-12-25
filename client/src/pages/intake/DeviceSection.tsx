@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Controller, useWatch, type Control, type FieldErrors, type UseFormSetValue } from 'react-hook-form';
 import { History, Trash2 } from 'lucide-react';
-import { REFILL_OPS, REFILL_OP_LABELS, type Device, type Dictionaries, type IntakeInput } from '@sd/shared';
+import { REFILL_OPS, REFILL_OP_LABELS, type Device, type Dictionaries, type IntakeInput, DRUM_UNIT_TYPE, isCartridgeType } from '@sd/shared';
 import { IconButton, cx } from '@/ui/Button';
 import { CartridgeModelInput } from '@/components/CartridgeModelInput';
 import { Combobox } from '@/ui/Combobox';
@@ -52,10 +52,16 @@ export function DeviceSection({
   const typeName = dict.deviceTypes.find((t) => t.id === Number(typeId))?.name;
   const serialRequired = typeName === 'Ноутбук' || typeName === 'Принтеры/МФУ';
   // Картридж принимают упрощённой формой: модель, количество и что делали, как в «Заправке картриджей» из карточки клиента
-  const cartridge = typeName === 'Картридж';
+  const cartridge = isCartridgeType(typeName);
+  const drumUnit = typeName === DRUM_UNIT_TYPE;
+  // Драм-юнит не заправляют
+  const ops = REFILL_OPS.filter((o) => !drumUnit || (o !== 'refill' && o !== 'reload'));
   useEffect(() => {
     setValue(`${path}.cartridge`, cartridge);
   }, [cartridge, path, setValue]);
+  useEffect(() => {
+    setValue(`${path}.refillOps`, drumUnit ? [] : ['refill']);
+  }, [drumUnit, path, setValue]);
 
   const types = dict.deviceTypes.filter((t) => t.isActive);
   const brands = useMemo(() => dict.brands.filter((b) => b.isActive && b.parentId === Number(typeId)), [dict.brands, typeId]);
@@ -142,7 +148,7 @@ export function DeviceSection({
       {cartridge && (
         <>
           <div className={formStyles.grid3}>
-            <Field label="Модель картриджа" error={err?.device?.modelText?.message} className={formStyles.span2}>
+            <Field label={drumUnit ? 'Модель Drum Unit' : 'Модель картриджа'} error={err?.device?.modelText?.message} className={formStyles.span2}>
               {(cp) => (
                 <Controller
                   control={control}
@@ -151,19 +157,20 @@ export function DeviceSection({
                     <CartridgeModelInput
                       {...cp}
                       clientId={clientId}
+                      type={drumUnit ? DRUM_UNIT_TYPE : undefined}
                       value={field.value ?? ''}
                       onChange={(v) => {
                         field.onChange(v);
                         setValue(`${path}.device.modelId`, null);
                         resetExisting();
                       }}
-                      placeholder="Только английские заглавные, без пробелов: CF259A"
+                      placeholder={`Только английские заглавные, без пробелов: ${drumUnit ? 'DR-2335' : 'CF259A'}`}
                     />
                   )}
                 />
               )}
             </Field>
-            <Field label="Сколько картриджей" error={err?.qty?.message}>
+            <Field label={drumUnit ? 'Сколько штук' : 'Сколько картриджей'} error={err?.qty?.message}>
               {(cp) => (
                 <Controller
                   control={control}
@@ -184,14 +191,14 @@ export function DeviceSection({
               )}
             </Field>
           </div>
-          <Field label="Что входило в заправку" group hint="Отметьте всё, что сделали, например заправка и замена чипа">
+          <Field label={drumUnit ? 'Что сделано' : 'Что входило в заправку'} group hint="Отметьте всё, что сделали">
             <Controller
               control={control}
               name={`${path}.refillOps`}
               render={({ field }) => (
                 <ChipGroup
-                  label="Работы при заправке"
-                  options={REFILL_OPS.map((o) => REFILL_OP_LABELS[o])}
+                  label={drumUnit ? 'Что сделано' : 'Работы при заправке'}
+                  options={ops.map((o) => REFILL_OP_LABELS[o])}
                   value={(field.value ?? []).map((o) => REFILL_OP_LABELS[o])}
                   onChange={(names) => field.onChange(REFILL_OPS.filter((o) => names.includes(REFILL_OP_LABELS[o])))}
                 />

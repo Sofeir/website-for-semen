@@ -136,10 +136,10 @@ export const useContacts = (clientId: number | null, q = '', enabled = true) =>
   });
 
 /** Модели картриджей, которые у организации уже проходили. */
-export const useCartridgeModels = (clientId: number | null) =>
+export const useCartridgeModels = (clientId: number | null, type?: string) =>
   useQuery({
-    queryKey: ['cartridgeModels', clientId],
-    queryFn: () => api.get<{ model: string; count: number }[]>(`/clients/${clientId}/cartridge-models`),
+    queryKey: ['cartridgeModels', clientId, type ?? ''],
+    queryFn: () => api.get<{ model: string; count: number }[]>(`/clients/${clientId}/cartridge-models${type ? `?type=${encodeURIComponent(type)}` : ''}`),
     enabled: Boolean(clientId),
   });
 

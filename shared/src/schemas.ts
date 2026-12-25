@@ -109,14 +109,13 @@ export const deviceSchema = z.object({
 export type DeviceInput = z.infer<typeof deviceSchema>;
 
 /** Из чего состояла заправка картриджа. */
-export const REFILL_OPS = ['refill', 'reload', 'cleaning', 'drum', 'drum_unit', 'roller', 'chip', 'blade'] as const;
+export const REFILL_OPS = ['refill', 'reload', 'cleaning', 'drum', 'roller', 'chip', 'blade'] as const;
 export type RefillOp = (typeof REFILL_OPS)[number];
 export const REFILL_OP_LABELS: Record<RefillOp, string> = {
   refill: 'Заправка',
   reload: 'Перезаправка',
   cleaning: 'Чистка',
   drum: 'Замена фотобарабана',
-  drum_unit: 'Drum Unit',
   roller: 'Замена ролика заряда',
   chip: 'Замена чипа',
   blade: 'Замена ракеля',

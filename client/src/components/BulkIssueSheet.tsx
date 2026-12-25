@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
+import { isCartridgeType } from '@sd/shared';
 import { ArrowRight } from 'lucide-react';
 import type { OrderListItem } from '@sd/shared';
 import { useMe } from '@/app/auth';
 import { useBulkIssue, useDictionaries } from '@/api/queries';
-import { CARTRIDGE_TYPE, preferRolesFor } from '@/lib/stages';
+import { preferRolesFor } from '@/lib/stages';
 import { Button } from '@/ui/Button';
 import { ErrorBox } from '@/ui/Display';
 import { Checkbox, Field } from '@/ui/Form';
@@ -38,7 +39,7 @@ export function BulkIssueSheet({
     setError('');
   }, [open, me.id]);
 
-  const noAct = orders.filter((o) => o.deviceType !== CARTRIDGE_TYPE && o.actsCount === 0);
+  const noAct = orders.filter((o) => !isCartridgeType(o.deviceType) && o.actsCount === 0);
 
   const submit = async () => {
     setError('');

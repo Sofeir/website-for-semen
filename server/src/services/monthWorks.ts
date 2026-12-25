@@ -25,12 +25,14 @@ export interface MonthWork {
  */
 export async function loadMonthWorks(range: { from: Date; to: Date }, clientId?: number): Promise<MonthWork[]> {
   const works = await many<MonthWork>(
-    `SELECT w.id, w.client_id AS "clientId", c.name AS "clientName", w.kind, w.title, w.qty, w.amount::float8 AS amount,
+    `SELECT w.id, w.client_id AS "clientId", c.name AS "clientName", w.kind,
+            CASE WHEN w.kind = 'refill' AND dt.name = 'Drum Unit' THEN 'Drum Unit ' || w.title ELSE w.title END AS title, w.qty, w.amount::float8 AS amount,
             coalesce(w.ops, '{}') AS ops, w.done_at AS "doneAt", o.number AS "orderNumber",
             CASE WHEN w.kind <> 'refill' THEN nullif(concat_ws(' ', coalesce(b.name, d.brand_text), coalesce(m.name, d.model_text)), '') END AS "deviceName"
        FROM device_works w
        JOIN clients c ON c.id = w.client_id
        LEFT JOIN devices d ON d.id = w.device_id
+       LEFT JOIN device_types dt ON dt.id = d.device_type_id
        LEFT JOIN brands b ON b.id = d.brand_id
        LEFT JOIN models m ON m.id = d.model_id
        LEFT JOIN orders o ON o.id = w.order_id
