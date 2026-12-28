@@ -82,7 +82,6 @@ export function AppShell() {
               to={n.to}
               end={n.end}
               className={({ isActive }) => cx(s.sideLink, isActive && s.sideLinkActive)}
-              title={n.label}
             >
               <n.icon aria-hidden />
               <span>{n.label}</span>
@@ -265,7 +264,7 @@ function UserMenu({ onTour }: { onTour: () => void }) {
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        title={me.fullName}
+        aria-label={me.fullName}
       >
         <Avatar name={me.fullName} size={40} />
         <span className={s.headerUserName}>
