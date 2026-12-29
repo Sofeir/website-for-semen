@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Plus } from 'lucide-react';
-import { can, REFILL_OPS, REFILL_OP_LABELS, WORK_KINDS, WORK_KIND_LABELS, type RefillOp, type WorkKind } from '@sd/shared';
+import { can, REFILL_OP_LABELS, refillOpsFor, WORK_KINDS, WORK_KIND_LABELS, type RefillOp, type WorkKind } from '@sd/shared';
 import { api, ApiError } from '@/api/http';
 import { useMe } from '@/app/auth';
 import { useClient, useInvalidate } from '@/api/queries';
@@ -225,9 +225,9 @@ export function WorkSheet({
           <Field label="Что входило в заправку" group hint="Отметьте всё, что сделали, например заправка и замена чипа">
             <ChipGroup
               label="Работы при заправке"
-              options={REFILL_OPS.map((o) => REFILL_OP_LABELS[o])}
+              options={refillOpsFor(false).map((o) => REFILL_OP_LABELS[o])}
               value={ops.map((o) => REFILL_OP_LABELS[o])}
-              onChange={(names) => setOps(REFILL_OPS.filter((o) => names.includes(REFILL_OP_LABELS[o])))}
+              onChange={(names) => setOps(refillOpsFor(false).filter((o) => names.includes(REFILL_OP_LABELS[o])))}
             />
           </Field>
         )}

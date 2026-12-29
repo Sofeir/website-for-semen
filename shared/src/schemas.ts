@@ -109,7 +109,7 @@ export const deviceSchema = z.object({
 export type DeviceInput = z.infer<typeof deviceSchema>;
 
 /** Из чего состояла заправка картриджа. */
-export const REFILL_OPS = ['refill', 'reload', 'cleaning', 'drum', 'roller', 'chip', 'blade'] as const;
+export const REFILL_OPS = ['refill', 'reload', 'cleaning', 'drum', 'roller', 'corotron', 'chip', 'blade'] as const;
 export type RefillOp = (typeof REFILL_OPS)[number];
 export const REFILL_OP_LABELS: Record<RefillOp, string> = {
   refill: 'Заправка',
@@ -117,9 +117,12 @@ export const REFILL_OP_LABELS: Record<RefillOp, string> = {
   cleaning: 'Чистка',
   drum: 'Замена фотобарабана',
   roller: 'Замена ролика заряда',
+  corotron: 'Замена коротрона',
   chip: 'Замена чипа',
   blade: 'Замена ракеля',
 };
+/** Что отмечают у картриджа и у драм-юнита: драм-юнит не заправляют, вместо ролика заряда у него коротрон. */
+export const refillOpsFor = (drumUnit: boolean) => REFILL_OPS.filter((o) => !(drumUnit ? ['refill', 'reload', 'roller'] : ['corotron']).includes(o));
 
 export const intakeDeviceSchema = z.object({
   device: deviceSchema,

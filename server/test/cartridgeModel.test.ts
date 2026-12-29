@@ -52,7 +52,7 @@ describe('модель картриджа', () => {
     const made = await s.post('/api/intake', {
       clientKind: 'person',
       newClient: { kind: 'person', name: 'Драмов Пётр', phone: '+7 900 800-00-02' },
-      devices: [{ device: { deviceTypeId: type, modelText: 'dr-2335' }, cartridge: true, qty: 1, refillOps: ['cleaning'] }],
+      devices: [{ device: { deviceTypeId: type, modelText: 'dr-2335' }, cartridge: true, qty: 1, refillOps: ['cleaning', 'corotron'] }],
       responsibleId: users.kataev,
       dueAt: inDays(1),
     });
@@ -60,6 +60,7 @@ describe('модель картриджа', () => {
     const id = made.body.orderIds[0] as number;
     const order = (await pool.query('SELECT client_id, fault_text, st.code FROM orders o JOIN stages st ON st.id = o.stage_id WHERE o.id = $1', [id])).rows[0];
     expect(order).toMatchObject({ code: 'repair', fault_text: 'Drum Unit: 1 шт.' });
+    expect((await pool.query('SELECT ops FROM device_works WHERE order_id = $1', [id])).rows[0].ops).toEqual(['cleaning', 'corotron']);
 
     const listed = (await s.get('/api/orders?type=cartridge&limit=500')).body as { id: number }[];
     expect(listed.map((o) => o.id)).toContain(id);

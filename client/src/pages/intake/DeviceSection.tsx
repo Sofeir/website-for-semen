@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { Controller, useWatch, type Control, type FieldErrors, type UseFormSetValue } from 'react-hook-form';
 import { History, Trash2 } from 'lucide-react';
-import { REFILL_OPS, REFILL_OP_LABELS, type Device, type Dictionaries, type IntakeInput, DRUM_UNIT_TYPE, isCartridgeType } from '@sd/shared';
+import { REFILL_OP_LABELS, refillOpsFor, type Device, type Dictionaries, type IntakeInput, DRUM_UNIT_TYPE, isCartridgeType } from '@sd/shared';
 import { IconButton, cx } from '@/ui/Button';
 import { CartridgeModelInput } from '@/components/CartridgeModelInput';
 import { Combobox } from '@/ui/Combobox';
@@ -54,8 +54,7 @@ export function DeviceSection({
   // Картридж принимают упрощённой формой: модель, количество и что делали, как в «Заправке картриджей» из карточки клиента
   const cartridge = isCartridgeType(typeName);
   const drumUnit = typeName === DRUM_UNIT_TYPE;
-  // Драм-юнит не заправляют
-  const ops = REFILL_OPS.filter((o) => !drumUnit || (o !== 'refill' && o !== 'reload'));
+  const ops = refillOpsFor(drumUnit);
   useEffect(() => {
     setValue(`${path}.cartridge`, cartridge);
   }, [cartridge, path, setValue]);
@@ -200,7 +199,7 @@ export function DeviceSection({
                   label={drumUnit ? 'Что сделано' : 'Работы при заправке'}
                   options={ops.map((o) => REFILL_OP_LABELS[o])}
                   value={(field.value ?? []).map((o) => REFILL_OP_LABELS[o])}
-                  onChange={(names) => field.onChange(REFILL_OPS.filter((o) => names.includes(REFILL_OP_LABELS[o])))}
+                  onChange={(names) => field.onChange(ops.filter((o) => names.includes(REFILL_OP_LABELS[o])))}
                 />
               )}
             />
