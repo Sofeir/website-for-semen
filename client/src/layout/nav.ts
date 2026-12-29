@@ -41,7 +41,7 @@ export const NAV: NavItem[] = [
   { to: '/acts', label: 'Акты', icon: FileText, permission: 'workspace.view' },
   { to: '/ready', label: 'Готовая техника', icon: PackageCheck, permission: 'workspace.view' },
   { to: '/reports', label: 'Отчёты', icon: BarChart3, permission: 'reports.view' },
-  { to: '/analytics', label: 'Аналитика', icon: LineChart, permission: 'reports.view' },
+  { to: '/analytics', label: 'Аналитика', icon: LineChart, permission: 'analytics.view' },
   { to: '/settings', label: 'Настройки', icon: Settings2, permission: 'dictionaries.edit' },
 ];
 

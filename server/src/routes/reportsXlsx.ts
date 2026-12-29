@@ -8,7 +8,7 @@ import { monthRange } from './reports';
 
 /**
  * Отчёты в Excel в виде их таблицы «Картриджи, ремонты»: Договор (сумма), Фирма, Работы, СРВ, Согл, Уст.
- * Общий отчёт: одна строка на организацию, работы через запятую. Отчёт по организации: каждая работа отдельной строкой.
+ * Общий отчёт: одна строка на организацию (филиал — отдельной строкой), работы через точку. Отчёт по организации: каждая работа отдельной строкой.
  */
 export const reportsXlsxRouter = Router();
 
@@ -59,8 +59,11 @@ reportsXlsxRouter.get(
   h(async (req, res) => {
     const month = String(req.query.month);
     const works = await loadMonthWorks(monthRange(month));
-    const byClient = new Map<number, MonthWork[]>();
-    for (const w of works) byClient.set(w.clientId, [...(byClient.get(w.clientId) ?? []), w]);
+    const byClient = new Map<string, MonthWork[]>();
+    for (const w of works) {
+      const key = `${w.clientId}:${w.clientName}`;
+      byClient.set(key, [...(byClient.get(key) ?? []), w]);
+    }
     const wb = new ExcelJS.Workbook();
     const ws = sheetWithHead(wb, monthLabel(month));
     for (const list of byClient.values()) ws.addRow([money(sumAmount(list)), list[0]!.clientName, worksText(list)]);
@@ -82,7 +85,7 @@ reportsXlsxRouter.get(
     const ws = sheetWithHead(wb, monthLabel(month));
     // Каждая работа отдельной строкой; сумма стоит в первой колонке, как у них «Договор»
     const rows = groupWorks(works);
-    rows.forEach((w, i) => ws.addRow([money(w.amount ?? 0), i === 0 ? client.name : null, workLine(w)]));
+    rows.forEach((w, i) => ws.addRow([money(w.amount ?? 0), w.clientName === rows[i - 1]?.clientName ? null : w.clientName, workLine(w)]));
     if (rows.length) ws.addRow([money(sumAmount(works)), 'Итого', null]);
     else ws.addRow([null, client.name, 'За этот месяц работ нет']);
     styleBody(ws);
