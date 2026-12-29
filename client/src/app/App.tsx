@@ -193,7 +193,7 @@ export function App() {
                       <Route
                         path="analytics"
                         element={
-                          <RequirePermission permission="reports.view">
+                          <RequirePermission permission="analytics.view">
                             <AnalyticsPage />
                           </RequirePermission>
                         }

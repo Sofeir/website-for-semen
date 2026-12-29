@@ -51,7 +51,7 @@ const DEVICE_JOINS = `
  */
 analyticsRouter.get(
   '/analytics',
-  requirePermission('reports.view'),
+  requirePermission('analytics.view'),
   h(async (req, res) => {
     const now = new Date();
     const month = String(req.query.month ?? monthKey(now));
@@ -158,7 +158,7 @@ analyticsRouter.get(
 /** Что сделал инженер за месяц: список работ с суммами. */
 analyticsRouter.get(
   '/analytics/master/:id',
-  requirePermission('reports.view'),
+  requirePermission('analytics.view'),
   h(async (req, res) => {
     const id = intParam(req.params.id);
     const month = String(req.query.month ?? monthKey(new Date()));
